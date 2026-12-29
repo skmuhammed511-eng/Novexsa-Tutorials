@@ -14,8 +14,12 @@ import {
   Settings,
   Clapperboard,
   ChevronDown,
-  RotateCcw,
   Info,
+  Smartphone,
+  Share2,
+  Send,
+  CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 import {
   COUNTRIES,
@@ -23,37 +27,46 @@ import {
   type LanguageCode,
   type TranslationSet,
 } from '../data/i18n';
+import {
+  signInNovexsaAccount,
+  saveReferAndEarnSetting,
+  publishTutorialToFirestore,
+  type TutorialItem,
+} from '../lib/firebase';
 import { AutoLogo } from './AutoLogo';
 
 /* ── Coming Soon Modal ── */
 interface ComingSoonModalProps {
   open: boolean;
   t: TranslationSet;
+  customBody?: string;
   onClose: () => void;
 }
 
-export function ComingSoonModal({ open, t, onClose }: ComingSoonModalProps) {
+export function ComingSoonModal({ open, t, customBody, onClose }: ComingSoonModalProps) {
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="coming-soon-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] bg-[#1E293B] border border-slate-700/70 rounded-[16px] p-5 flex flex-col items-center text-center gap-3.5 animate-pop-in shadow-2xl"
+        className="w-full max-w-[360px] bg-white border border-[#E2E8F0] rounded-[16px] p-5 flex flex-col items-center text-center gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-12 h-12 rounded-full bg-[#F59E0B]/15 border border-[#F59E0B]/30 flex items-center justify-center">
-          <Clock className="w-6 h-6 text-[#F59E0B]" />
+        <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center">
+          <Clock className="w-6 h-6 text-[#D97706]" />
         </div>
         <div className="flex flex-col gap-1.5">
-          <h2 id="coming-soon-title" className="text-lg font-bold text-[#F8FAFC]">
+          <h2 id="coming-soon-title" className="text-lg font-bold text-[#0F172A]">
             {t.comingSoonTitle}
           </h2>
-          <p className="text-sm text-[#94A3B8] leading-relaxed">{t.comingSoonBody}</p>
+          <p className="text-sm text-[#475569] leading-relaxed">
+            {customBody || t.comingSoonBody}
+          </p>
         </div>
         <button
           type="button"
@@ -111,18 +124,18 @@ export function PinModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pin-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[380px] bg-[#1E293B] border border-slate-700/70 rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-2xl"
+        className="w-full max-w-[380px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top language selector */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-[12px] bg-[#0F172A] border border-slate-700/60">
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-[12px] bg-[#F1F5F9] border border-[#E2E8F0]">
           {LANGUAGE_OPTIONS.map((opt) => {
             const active = language === opt.code;
             return (
@@ -132,8 +145,8 @@ export function PinModal({
                 onClick={() => onLanguageChange(opt.code)}
                 className={`h-9 rounded-[9px] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#4F46E5] text-white'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    ? 'bg-gradient-to-r from-[#4F46E5] to-[#6366F1] text-white shadow-sm'
+                    : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
                 {opt.label}
@@ -144,8 +157,8 @@ export function PinModal({
 
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#6366F1]" />
-            <h2 id="pin-modal-title" className="text-base font-bold text-[#F8FAFC]">
+            <Lock className="w-4 h-4 text-[#4F46E5]" />
+            <h2 id="pin-modal-title" className="text-base font-bold text-[#0F172A]">
               {t.pinModalTitle}
             </h2>
           </div>
@@ -153,15 +166,15 @@ export function PinModal({
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-700/50 hover:text-white transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Warning text */}
-        <div className="flex items-start gap-2.5 p-3 rounded-[14px] bg-[#F59E0B]/10 border border-[#F59E0B]/35 text-xs text-amber-200 leading-relaxed">
-          <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5 p-3 rounded-[14px] bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+          <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
           <span>{t.pinModalWarning}</span>
         </div>
 
@@ -180,13 +193,13 @@ export function PinModal({
                 if (error) setError('');
               }}
               placeholder={t.pinModalPlaceholder}
-              className="w-full h-12 pl-4 pr-12 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-center text-lg font-semibold tracking-[0.28em] text-[#F8FAFC] placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-500 tabular-nums focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25"
+              className="w-full h-12 pl-4 pr-12 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-center text-lg font-semibold tracking-[0.28em] text-[#0F172A] placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-[#94A3B8] tabular-nums focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
             />
             <button
               type="button"
               onClick={() => setShowPin((s) => !s)}
               aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
-              className="w-10 h-10 absolute right-1 top-1/2 -translate-y-1/2 rounded-[10px] flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+              className="w-10 h-10 absolute right-1 top-1/2 -translate-y-1/2 rounded-[10px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] cursor-pointer"
             >
               {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -215,18 +228,20 @@ export function PinModal({
   );
 }
 
-/* ── Novexsa Mail Sign In Modal (Firebase Auth Ready, zero hardcoded passwords) ── */
+/* ── Novexsa Mail Sign In Modal (Firebase Auth connected, zero hardcoded passwords) ── */
 interface NovexsaMailModalProps {
   open: boolean;
   t: TranslationSet;
+  onAuthSuccess?: (email: string) => void;
   onClose: () => void;
 }
 
-export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
+export function NovexsaMailModal({ open, t, onAuthSuccess, onClose }: NovexsaMailModalProps) {
   const [mailId, setMailId] = useState('');
   const [password, setPassword] = useState('');
   const [stpCode, setStpCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -236,6 +251,7 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
       setErrorMessage('');
       setPassword('');
       setStpCode('');
+      setSubmitting(false);
     }
   }, [open]);
 
@@ -243,7 +259,7 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
 
   const isBypassedAccount = mailId.trim().toLowerCase() === 'novexatbc@novexa.mail';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage('');
     if (!mailId.trim() || !password) {
@@ -255,26 +271,35 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
       return;
     }
     setErrorMessage('');
-    // Ready for Firebase Auth integration. No plaintext passwords stored or checked here.
-    setStatusMessage(t.novexsaReadyNotice);
+    setSubmitting(true);
+    const result = await signInNovexsaAccount(mailId.trim(), password);
+    setSubmitting(false);
+    if (result.ok && result.email) {
+      onAuthSuccess?.(result.email);
+      onClose();
+    } else {
+      setStatusMessage(
+        `${t.novexsaReadyNotice}${result.error ? ` (${result.error})` : ''}`
+      );
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="novexsa-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[380px] bg-[#1E293B] border border-slate-700/70 rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-2xl"
+        className="w-full max-w-[380px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Mail className="w-4 h-4 text-[#6366F1]" />
-            <h2 id="novexsa-modal-title" className="text-base font-bold text-[#F8FAFC]">
+            <Mail className="w-4 h-4 text-[#4F46E5]" />
+            <h2 id="novexsa-modal-title" className="text-base font-bold text-[#0F172A]">
               {t.novexsaModalTitle}
             </h2>
           </div>
@@ -282,7 +307,7 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-700/50 hover:text-white transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -290,7 +315,7 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="novexsa-id" className="text-xs font-semibold text-slate-300">
+            <label htmlFor="novexsa-id" className="text-xs font-semibold text-[#334155]">
               {t.novexsaIdLabel}
             </label>
             <input
@@ -305,12 +330,12 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
               placeholder={t.novexsaIdPlaceholder}
               autoCapitalize="off"
               autoCorrect="off"
-              className="w-full h-11 px-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-sm text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25"
+              className="w-full h-11 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="novexsa-password" className="text-xs font-semibold text-slate-300">
+            <label htmlFor="novexsa-password" className="text-xs font-semibold text-[#334155]">
               {t.novexsaPasswordLabel}
             </label>
             <div className="relative">
@@ -324,13 +349,13 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
                   setStatusMessage('');
                 }}
                 placeholder={t.novexsaPasswordPlaceholder}
-                className="w-full h-11 pl-3.5 pr-11 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-sm text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25"
+                className="w-full h-11 pl-3.5 pr-11 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="w-9 h-9 absolute right-1 top-1/2 -translate-y-1/2 rounded-[10px] flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 absolute right-1 top-1/2 -translate-y-1/2 rounded-[10px] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -338,13 +363,13 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
           </div>
 
           {isBypassedAccount ? (
-            <div className="flex items-center gap-2 p-3 rounded-[14px] bg-[#10B981]/10 border border-[#10B981]/35 text-xs text-emerald-200">
-              <ShieldCheck className="w-4 h-4 text-[#10B981] shrink-0" />
+            <div className="flex items-center gap-2 p-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+              <ShieldCheck className="w-4 h-4 text-[#059669] shrink-0" />
               <span>{t.novexsaStpBypassed}</span>
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="novexsa-stp" className="text-xs font-semibold text-slate-300">
+              <label htmlFor="novexsa-stp" className="text-xs font-semibold text-[#334155]">
                 {t.novexsaStpLabel}
               </label>
               <input
@@ -358,7 +383,7 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
                 }}
                 placeholder={t.novexsaStpPlaceholder}
                 autoComplete="one-time-code"
-                className="w-full h-11 px-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-sm text-[#F8FAFC] placeholder:text-slate-500 tabular-nums focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25"
+                className="w-full h-11 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
               />
             </div>
           )}
@@ -368,8 +393,8 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
           )}
 
           {statusMessage && (
-            <div className="flex items-start gap-2 p-3 rounded-[14px] bg-[#6366F1]/12 border border-[#6366F1]/35 text-xs text-indigo-200 leading-relaxed">
-              <Info className="w-4 h-4 text-[#818CF8] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 p-3 rounded-[14px] bg-indigo-50 border border-indigo-200 text-xs text-indigo-800 leading-relaxed">
+              <Info className="w-4 h-4 text-[#4F46E5] shrink-0 mt-0.5" />
               <span>{statusMessage}</span>
             </div>
           )}
@@ -384,9 +409,11 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
             </button>
             <button
               type="submit"
-              className="h-11 rounded-[14px] btn-primary text-sm font-semibold cursor-pointer"
+              disabled={submitting}
+              className="h-11 rounded-[14px] btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              {t.novexsaSignInBtn}
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{t.novexsaSignInBtn}</span>
             </button>
           </div>
         </form>
@@ -399,11 +426,18 @@ export function NovexsaMailModal({ open, t, onClose }: NovexsaMailModalProps) {
 interface GiftCodeModalProps {
   open: boolean;
   t: TranslationSet;
+  referEnabled: boolean;
   onClose: () => void;
-  onRedeem: () => void;
+  onRedeem: (paused: boolean) => void;
 }
 
-export function GiftCodeModal({ open, t, onClose, onRedeem }: GiftCodeModalProps) {
+export function GiftCodeModal({
+  open,
+  t,
+  referEnabled,
+  onClose,
+  onRedeem,
+}: GiftCodeModalProps) {
   const [code, setCode] = useState('');
 
   useEffect(() => {
@@ -414,20 +448,20 @@ export function GiftCodeModal({ open, t, onClose, onRedeem }: GiftCodeModalProps
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gift-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] bg-[#1E293B] border border-slate-700/70 rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-2xl"
+        className="w-full max-w-[360px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Gift className="w-4 h-4 text-[#F59E0B]" />
-            <h2 id="gift-modal-title" className="text-base font-bold text-[#F8FAFC]">
+            <Gift className="w-4 h-4 text-[#D97706]" />
+            <h2 id="gift-modal-title" className="text-base font-bold text-[#0F172A]">
               {t.giftModalTitle}
             </h2>
           </div>
@@ -435,7 +469,7 @@ export function GiftCodeModal({ open, t, onClose, onRedeem }: GiftCodeModalProps
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-700/50 hover:text-white cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -445,7 +479,7 @@ export function GiftCodeModal({ open, t, onClose, onRedeem }: GiftCodeModalProps
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder={t.giftPlaceholder}
-          className="w-full h-12 px-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-sm text-[#F8FAFC] placeholder:text-slate-500 tracking-wide focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25"
+          className="w-full h-12 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] tracking-wide focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
         />
         <div className="grid grid-cols-2 gap-2.5">
           <button
@@ -459,7 +493,7 @@ export function GiftCodeModal({ open, t, onClose, onRedeem }: GiftCodeModalProps
             type="button"
             onClick={() => {
               onClose();
-              onRedeem();
+              onRedeem(!referEnabled);
             }}
             className="h-11 rounded-[14px] btn-primary text-sm font-semibold cursor-pointer"
           >
@@ -482,34 +516,34 @@ export function NotificationsDrawer({ open, t, onClose }: NotificationsDrawerPro
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label={t.alertsTitle}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[320px] h-full bg-[#1E293B] border-l border-slate-700/70 p-4 flex flex-col safe-top safe-bottom animate-drawer-in shadow-2xl"
+        className="w-full max-w-[320px] h-full bg-white border-l border-[#E2E8F0] p-4 flex flex-col safe-top safe-bottom animate-drawer-in shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
-          <h2 className="text-base font-bold text-[#F8FAFC]">{t.alertsTitle}</h2>
+        <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+          <h2 className="text-base font-bold text-[#0F172A]">{t.alertsTitle}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-700/50 hover:text-white cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 px-4">
-          <div className="w-12 h-12 rounded-full bg-[#0F172A] border border-slate-700/70 flex items-center justify-center">
-            <BellOff className="w-5 h-5 text-[#94A3B8]" />
+          <div className="w-12 h-12 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center">
+            <BellOff className="w-5 h-5 text-[#64748B]" />
           </div>
-          <p className="text-sm font-semibold text-[#F8FAFC]">{t.alertsEmptyTitle}</p>
-          <p className="text-xs text-[#94A3B8] leading-relaxed">{t.alertsEmptyBody}</p>
+          <p className="text-sm font-semibold text-[#0F172A]">{t.alertsEmptyTitle}</p>
+          <p className="text-xs text-[#475569] leading-relaxed">{t.alertsEmptyBody}</p>
         </div>
       </div>
     </div>
@@ -524,9 +558,11 @@ interface MenuDrawerProps {
   handle: string;
   countryCode: string;
   language: LanguageCode;
+  testViewerMode: boolean;
   onLanguageChange: (lang: LanguageCode) => void;
   onOpenSettings: () => void;
   onOpenOwnerStudio: () => void;
+  onExitTestViewerMode: () => void;
   onClose: () => void;
 }
 
@@ -537,53 +573,55 @@ export function MenuDrawer({
   handle,
   countryCode,
   language,
+  testViewerMode,
   onLanguageChange,
   onOpenSettings,
   onOpenOwnerStudio,
+  onExitTestViewerMode,
   onClose,
 }: MenuDrawerProps) {
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label={t.menuTitle}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[320px] h-full bg-[#1E293B] border-l border-slate-700/70 p-4 flex flex-col justify-between gap-4 safe-top safe-bottom animate-drawer-in shadow-2xl overflow-y-auto"
+        className="w-full max-w-[320px] h-full bg-white border-l border-[#E2E8F0] p-4 flex flex-col justify-between gap-4 safe-top safe-bottom animate-drawer-in shadow-2xl overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
-            <h2 className="text-base font-bold text-[#F8FAFC]">{t.menuTitle}</h2>
+          <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+            <h2 className="text-base font-bold text-[#0F172A]">{t.menuTitle}</h2>
             <button
               type="button"
               onClick={onClose}
               aria-label={t.closeBtn}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-700/50 hover:text-white cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex items-center gap-3 p-3 rounded-[14px] bg-[#0F172A] border border-slate-700/60">
+          <div className="flex items-center gap-3 p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0]">
             <AutoLogo name={name} size="sm" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#F8FAFC] truncate">{name}</p>
-              <p className="text-xs text-[#94A3B8] truncate">@{handle}</p>
+              <p className="text-sm font-semibold text-[#0F172A] truncate">{name}</p>
+              <p className="text-xs text-[#475569] truncate">@{handle}</p>
             </div>
           </div>
 
           {/* Country dropdown (locked after onboarding) */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <label htmlFor="drawer-country" className="text-xs font-semibold text-slate-300">
+              <label htmlFor="drawer-country" className="text-xs font-semibold text-[#334155]">
                 {t.countryLabel}
               </label>
-              <span className="flex items-center gap-1 text-[11px] font-medium text-[#94A3B8]">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
                 <Lock className="w-3 h-3" />
                 {t.lockedBadge}
               </span>
@@ -594,7 +632,7 @@ export function MenuDrawer({
                 value={countryCode}
                 disabled
                 aria-disabled="true"
-                className="w-full h-11 pl-3.5 pr-9 rounded-[14px] bg-[#0F172A]/70 border border-slate-700/70 text-sm text-slate-300 appearance-none opacity-85 cursor-not-allowed"
+                className="w-full h-11 pl-3.5 pr-9 rounded-[14px] bg-[#F1F5F9] border border-[#E2E8F0] text-sm text-[#475569] appearance-none cursor-not-allowed"
               >
                 {COUNTRIES.map((country) => (
                   <option key={country.code} value={country.code}>
@@ -602,7 +640,7 @@ export function MenuDrawer({
                   </option>
                 ))}
               </select>
-              <Lock className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-3.5 h-3.5 text-[#94A3B8] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
             </div>
           </div>
 
@@ -610,9 +648,9 @@ export function MenuDrawer({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="drawer-language"
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-300"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[#334155]"
             >
-              <Globe className="w-3.5 h-3.5 text-[#6366F1]" />
+              <Globe className="w-3.5 h-3.5 text-[#4F46E5]" />
               {t.languageLabel}
             </label>
             <div className="relative">
@@ -621,7 +659,7 @@ export function MenuDrawer({
                 dir="ltr"
                 value={language}
                 onChange={(e) => onLanguageChange(e.target.value as LanguageCode)}
-                className="w-full h-11 pl-3.5 pr-10 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-sm text-[#F8FAFC] appearance-none focus:outline-none focus:border-[#6366F1] cursor-pointer"
+                className="w-full h-11 pl-3.5 pr-10 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] appearance-none focus:outline-none focus:border-[#4F46E5] cursor-pointer"
               >
                 {LANGUAGE_OPTIONS.map((opt) => (
                   <option key={opt.code} value={opt.code}>
@@ -629,7 +667,7 @@ export function MenuDrawer({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
             </div>
           </div>
 
@@ -640,24 +678,38 @@ export function MenuDrawer({
               onClose();
               onOpenSettings();
             }}
-            className="w-full h-12 px-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/70 hover:border-slate-500 flex items-center gap-3 text-sm font-medium text-[#F8FAFC] transition-colors cursor-pointer"
+            className="w-full h-12 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] hover:bg-[#F1F5F9] flex items-center gap-3 text-sm font-semibold text-[#0F172A] transition-colors cursor-pointer"
           >
-            <Settings className="w-4 h-4 text-slate-300 shrink-0" />
+            <Settings className="w-4 h-4 text-[#475569] shrink-0" />
             <span>{t.settingsBtn}</span>
           </button>
 
-          {/* Owner Studio Button */}
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenOwnerStudio();
-            }}
-            className="w-full h-12 px-3.5 rounded-[14px] btn-amber flex items-center justify-center gap-2.5 text-sm font-bold cursor-pointer"
-          >
-            <Clapperboard className="w-4 h-4 shrink-0" />
-            <span>{t.ownerStudioBtn}</span>
-          </button>
+          {/* Owner Studio Button (hidden while testing viewer mode, replaced by exit button) */}
+          {testViewerMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onExitTestViewerMode();
+              }}
+              className="w-full h-12 px-3.5 rounded-[14px] btn-primary flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer"
+            >
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>{t.ownerExitViewerMode}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenOwnerStudio();
+              }}
+              className="w-full h-12 px-3.5 rounded-[14px] btn-amber flex items-center justify-center gap-2.5 text-sm font-bold cursor-pointer"
+            >
+              <Clapperboard className="w-4 h-4 shrink-0" />
+              <span>{t.ownerStudioBtn}</span>
+            </button>
+          )}
         </div>
 
         <button
@@ -699,25 +751,25 @@ export function EditNameModal({ open, t, currentName, onSave, onClose }: EditNam
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-name-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] bg-[#1E293B] border border-slate-700/70 rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-2xl"
+        className="w-full max-w-[360px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 id="edit-name-title" className="text-base font-bold text-[#F8FAFC]">
+          <h2 id="edit-name-title" className="text-base font-bold text-[#0F172A]">
             {t.editNameModalTitle}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-700/50 hover:text-white cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -733,7 +785,7 @@ export function EditNameModal({ open, t, currentName, onSave, onClose }: EditNam
           maxLength={40}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t.fullNamePlaceholder}
-          className="w-full h-12 px-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-[15px] text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25"
+          className="w-full h-12 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-[15px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
         />
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -758,13 +810,12 @@ export function EditNameModal({ open, t, currentName, onSave, onClose }: EditNam
   );
 }
 
-/* ── Settings Modal ── */
+/* ── Settings Modal (STRICT: One Device = One Account, NO Logout / Switch / Reset) ── */
 interface SettingsModalProps {
   open: boolean;
   t: TranslationSet;
   alertsEnabled: boolean;
   onToggleAlerts: () => void;
-  onResetProfile: () => void;
   onClose: () => void;
 }
 
@@ -773,38 +824,31 @@ export function SettingsModal({
   t,
   alertsEnabled,
   onToggleAlerts,
-  onResetProfile,
   onClose,
 }: SettingsModalProps) {
-  const [confirmingReset, setConfirmingReset] = useState(false);
-
-  useEffect(() => {
-    if (open) setConfirmingReset(false);
-  }, [open]);
-
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[380px] bg-[#1E293B] border border-slate-700/70 rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-2xl"
+        className="w-full max-w-[380px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 id="settings-modal-title" className="text-base font-bold text-[#F8FAFC]">
+          <h2 id="settings-modal-title" className="text-base font-bold text-[#0F172A]">
             {t.settingsTitle}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-700/50 hover:text-white cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -813,53 +857,27 @@ export function SettingsModal({
         <button
           type="button"
           onClick={onToggleAlerts}
-          className="w-full p-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/70 flex items-center justify-between gap-3 cursor-pointer"
+          className="w-full p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-3 cursor-pointer"
         >
-          <span className="text-sm font-medium text-[#F8FAFC]">{t.settingsAlertsPref}</span>
+          <span className="text-sm font-semibold text-[#0F172A]">{t.settingsAlertsPref}</span>
           <span
             className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-              alertsEnabled ? 'bg-[#10B981] justify-end' : 'bg-slate-700 justify-start'
+              alertsEnabled ? 'bg-[#10B981] justify-end' : 'bg-[#CBD5E1] justify-start'
             }`}
           >
             <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
           </span>
         </button>
 
-        <div className="p-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/70 flex flex-col gap-2.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#F8FAFC]">
-            <RotateCcw className="w-4 h-4 text-[#EF4444]" />
-            <span>{t.settingsResetTitle}</span>
+        {/* One Device = One Account Lock Notice */}
+        <div className="p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex items-start gap-3">
+          <div className="w-9 h-9 rounded-[10px] bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+            <Smartphone className="w-4 h-4 text-[#4F46E5]" />
           </div>
-          <p className="text-xs text-[#94A3B8] leading-relaxed">{t.settingsResetDesc}</p>
-          {confirmingReset ? (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setConfirmingReset(false)}
-                className="h-10 rounded-[12px] btn-secondary text-xs font-semibold cursor-pointer"
-              >
-                {t.cancelBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onResetProfile();
-                }}
-                className="h-10 rounded-[12px] bg-[#EF4444] hover:brightness-105 text-white text-xs font-bold cursor-pointer"
-              >
-                {t.confirmResetBtn}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmingReset(true)}
-              className="w-full h-10 rounded-[12px] border border-[#EF4444]/45 text-[#EF4444] hover:bg-[#EF4444]/10 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              {t.resetBtn}
-            </button>
-          )}
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-bold text-[#0F172A]">{t.deviceLockTitle}</span>
+            <p className="text-xs text-[#475569] leading-relaxed">{t.deviceLockDesc}</p>
+          </div>
         </div>
 
         <button
@@ -874,42 +892,224 @@ export function SettingsModal({
   );
 }
 
-/* ── Owner Studio Modal ── */
+/* ── Owner Studio Modal (No Credits Needed + Test Viewer Mode + Refer Toggle + Publish Tutorial) ── */
 interface OwnerStudioModalProps {
   open: boolean;
   t: TranslationSet;
+  referEnabled: boolean;
+  testViewerMode: boolean;
+  onToggleRefer: (next: boolean) => void;
+  onToggleTestViewerMode: (next: boolean) => void;
   onClose: () => void;
 }
 
-export function OwnerStudioModal({ open, t, onClose }: OwnerStudioModalProps) {
+export function OwnerStudioModal({
+  open,
+  t,
+  referEnabled,
+  testViewerMode,
+  onToggleRefer,
+  onToggleTestViewerMode,
+  onClose,
+}: OwnerStudioModalProps) {
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState<TutorialItem['category']>('editing');
+  const [url, setUrl] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [publishMsg, setPublishMsg] = useState('');
+  const [togglingRefer, setTogglingRefer] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setPublishMsg('');
+    }
+  }, [open]);
+
   if (!open) return null;
+
+  const handleReferToggle = async () => {
+    const next = !referEnabled;
+    setTogglingRefer(true);
+    onToggleRefer(next);
+    await saveReferAndEarnSetting(next);
+    setTogglingRefer(false);
+  };
+
+  const handlePublish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setPublishing(true);
+    setPublishMsg('');
+    const res = await publishTutorialToFirestore({
+      title,
+      category,
+      url,
+      description: '',
+    });
+    setPublishing(false);
+    if (res.ok) {
+      setTitle('');
+      setUrl('');
+      setPublishMsg(t.ownerPublishedSuccess);
+    } else {
+      setPublishMsg(`${t.ownerPublishedLocalNotice} (${res.error})`);
+    }
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="owner-studio-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] bg-[#1E293B] border border-slate-700/70 rounded-[16px] p-5 flex flex-col items-center text-center gap-3.5 animate-pop-in shadow-2xl"
+        className="w-full max-w-[420px] max-h-[88dvh] overflow-y-auto bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_24px_60px_rgba(15,23,42,0.22)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-12 h-12 rounded-full bg-[#F59E0B]/15 border border-[#F59E0B]/30 flex items-center justify-center">
-          <Clapperboard className="w-6 h-6 text-[#F59E0B]" />
+        <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-[12px] bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+              <Clapperboard className="w-5 h-5 text-[#D97706]" />
+            </div>
+            <div>
+              <h2 id="owner-studio-title" className="text-base font-bold text-[#0F172A] leading-tight">
+                {t.ownerStudioTitle}
+              </h2>
+              <span className="text-[11px] font-semibold text-[#059669]">
+                {t.ownerStudioBadge}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.closeBtn}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <h2 id="owner-studio-title" className="text-lg font-bold text-[#F8FAFC]">
-            {t.ownerStudioTitle}
-          </h2>
-          <p className="text-sm text-[#94A3B8] leading-relaxed">{t.ownerStudioBody}</p>
-        </div>
+
+        <p className="text-xs text-[#475569] leading-relaxed">{t.ownerStudioBody}</p>
+
+        {/* Test Viewer Mode Toggle */}
+        <button
+          type="button"
+          onClick={() => {
+            onToggleTestViewerMode(!testViewerMode);
+            if (!testViewerMode) onClose();
+          }}
+          className="w-full p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
+              <Eye className="w-4 h-4 text-[#4F46E5]" />
+              {t.ownerViewerModeLabel}
+            </span>
+            <p className="text-xs text-[#475569] mt-0.5 leading-snug">{t.ownerViewerModeDesc}</p>
+          </div>
+          <span
+            className={`w-11 h-6 rounded-full p-0.5 shrink-0 transition-colors flex items-center ${
+              testViewerMode ? 'bg-[#4F46E5] justify-end' : 'bg-[#CBD5E1] justify-start'
+            }`}
+          >
+            <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+          </span>
+        </button>
+
+        {/* Refer & Earn Global Toggle (default OFF) */}
+        <button
+          type="button"
+          onClick={handleReferToggle}
+          disabled={togglingRefer}
+          className="w-full p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer disabled:opacity-60"
+        >
+          <div className="min-w-0">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
+              <Share2 className="w-4 h-4 text-[#10B981]" />
+              {t.ownerReferToggleLabel}
+            </span>
+            <p className="text-xs text-[#475569] mt-0.5 leading-snug">{t.ownerReferToggleDesc}</p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+              referEnabled
+                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                : 'bg-amber-100 text-amber-800 border border-amber-200'
+            }`}
+          >
+            {referEnabled ? t.ownerReferOn : t.ownerReferOff}
+          </span>
+        </button>
+
+        {/* Publish Tutorial to Firestore */}
+        <form
+          onSubmit={handlePublish}
+          className="p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-2.5"
+        >
+          <h3 className="text-sm font-bold text-[#0F172A]">{t.ownerPublishTitle}</h3>
+
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t.ownerTutTitlePlaceholder}
+            className="w-full h-11 px-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5]"
+          />
+
+          <div className="relative">
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value as TutorialItem['category'])}
+              className="w-full h-11 pl-3 pr-9 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] appearance-none focus:outline-none focus:border-[#4F46E5]"
+            >
+              <option value="fruit">{t.catFruit}</option>
+              <option value="vegetable">{t.catVegetable}</option>
+              <option value="editing">{t.catEditing}</option>
+              <option value="prompts">{t.catPrompts}</option>
+            </select>
+            <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+          </div>
+
+          <input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={t.ownerTutUrlPlaceholder}
+            className="w-full h-11 px-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5]"
+          />
+
+          {publishMsg && (
+            <div className="flex items-start gap-2 p-2.5 rounded-[12px] bg-indigo-50 border border-indigo-200 text-xs text-indigo-800 leading-relaxed">
+              <CheckCircle2 className="w-4 h-4 text-[#4F46E5] shrink-0 mt-0.5" />
+              <span>{publishMsg}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={publishing || !title.trim()}
+            className="w-full h-11 rounded-[12px] btn-amber text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            {publishing ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
+            <span>{t.ownerPublishBtn}</span>
+          </button>
+        </form>
+
+        <p className="text-[11px] text-[#64748B] text-center">{t.ownerAuthNote}</p>
+
         <button
           type="button"
           onClick={onClose}
-          className="w-full h-11 mt-1 rounded-[14px] btn-amber text-sm font-bold cursor-pointer"
+          className="w-full h-11 rounded-[14px] btn-secondary text-sm font-semibold cursor-pointer"
         >
-          {t.okBtn}
+          {t.closeBtn}
         </button>
       </div>
     </div>

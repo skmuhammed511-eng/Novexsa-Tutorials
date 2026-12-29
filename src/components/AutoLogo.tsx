@@ -19,7 +19,7 @@ export function AutoLogo({ name, size = 'md', className = '' }: AutoLogoProps) {
 
   return (
     <div
-      className={`rounded-full flex items-center justify-center text-white select-none shrink-0 ring-2 ring-white/10 shadow-lg ${SIZE_CLASSES[size]} ${className}`}
+      className={`rounded-full flex items-center justify-center text-white select-none shrink-0 ring-2 ring-white shadow-md ${SIZE_CLASSES[size]} ${className}`}
       style={{ background: gradient }}
       aria-hidden="true"
     >

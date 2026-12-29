@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react';
 import { TRANSLATIONS, type LanguageCode } from './data/i18n';
+import {
+  subscribeAppSettings,
+  subscribeTutorials,
+  type TutorialItem,
+} from './lib/firebase';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { UnlockChoiceScreen } from './components/UnlockChoiceScreen';
 import { MainApp } from './components/MainApp';
@@ -26,6 +31,7 @@ interface PersistedState {
   pinLength: number;
   language: LanguageCode;
   alertsEnabled: boolean;
+  referEnabled: boolean;
 }
 
 const STORAGE_KEY = 'novexsa_tutorials_profile_v1';
@@ -39,6 +45,7 @@ const DEFAULT_STATE: PersistedState = {
   pinLength: 4,
   language: 'en',
   alertsEnabled: true,
+  referEnabled: false,
 };
 
 function loadState(): PersistedState {
@@ -66,6 +73,7 @@ function loadState(): PersistedState {
           : 4,
       language: validLang,
       alertsEnabled: typeof parsed.alertsEnabled === 'boolean' ? parsed.alertsEnabled : true,
+      referEnabled: typeof parsed.referEnabled === 'boolean' ? parsed.referEnabled : false,
     };
   } catch {
     return DEFAULT_STATE;
@@ -74,9 +82,12 @@ function loadState(): PersistedState {
 
 export default function App() {
   const [state, setState] = useState<PersistedState>(loadState);
+  const [tutorials, setTutorials] = useState<TutorialItem[]>([]);
+  const [testViewerMode, setTestViewerMode] = useState(false);
 
   // Modal & drawer states
   const [comingSoonOpen, setComingSoonOpen] = useState(false);
+  const [comingSoonCustomBody, setComingSoonCustomBody] = useState<string | undefined>(undefined);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [novexsaModalOpen, setNovexsaModalOpen] = useState(false);
   const [giftModalOpen, setGiftModalOpen] = useState(false);
@@ -86,7 +97,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ownerStudioOpen, setOwnerStudioOpen] = useState(false);
 
-  // Keep localStorage synced (never storing plaintext PIN or passwords)
+  // Keep localStorage device lock synced (never storing plaintext PIN or passwords)
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -101,15 +112,25 @@ export default function App() {
     document.documentElement.setAttribute('lang', state.language);
   }, [state.language]);
 
+  // Subscribe to Firebase app settings & tutorials
+  useEffect(() => {
+    const unsubSettings = subscribeAppSettings((remote) => {
+      setState((s) => ({ ...s, referEnabled: remote.referAndEarnEnabled }));
+    });
+    const unsubTutorials = subscribeTutorials((items) => {
+      setTutorials(items);
+    });
+    return () => {
+      unsubSettings();
+      unsubTutorials();
+    };
+  }, []);
+
   const t = TRANSLATIONS[state.language];
 
-  const handleResetProfile = () => {
-    setState({ ...DEFAULT_STATE, language: state.language });
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+  const openComingSoon = (customBody?: string) => {
+    setComingSoonCustomBody(customBody);
+    setComingSoonOpen(true);
   };
 
   return (
@@ -136,7 +157,7 @@ export default function App() {
           t={t}
           name={state.name}
           handle={state.handle}
-          onTriggerComingSoon={() => setComingSoonOpen(true)}
+          onTriggerComingSoon={() => openComingSoon()}
           onContinue={() => setState((s) => ({ ...s, step: 'main' }))}
           onBack={() => setState((s) => ({ ...s, step: 'onboarding' }))}
         />
@@ -150,11 +171,15 @@ export default function App() {
           countryCode={state.countryCode}
           pinLength={state.pinLength}
           credits={0}
+          referEnabled={state.referEnabled}
+          testViewerMode={testViewerMode}
+          tutorials={tutorials}
           onOpenGift={() => setGiftModalOpen(true)}
           onOpenNotifications={() => setNotificationsOpen(true)}
           onOpenMenu={() => setMenuOpen(true)}
           onOpenEditName={() => setEditNameOpen(true)}
-          onTriggerComingSoon={() => setComingSoonOpen(true)}
+          onExitTestViewerMode={() => setTestViewerMode(false)}
+          onTriggerComingSoon={openComingSoon}
         />
       )}
 
@@ -162,7 +187,11 @@ export default function App() {
       <ComingSoonModal
         open={comingSoonOpen}
         t={t}
-        onClose={() => setComingSoonOpen(false)}
+        customBody={comingSoonCustomBody}
+        onClose={() => {
+          setComingSoonOpen(false);
+          setComingSoonCustomBody(undefined);
+        }}
       />
 
       <PinModal
@@ -177,14 +206,25 @@ export default function App() {
       <NovexsaMailModal
         open={novexsaModalOpen}
         t={t}
+        onAuthSuccess={() => {
+          setState((s) => ({
+            ...s,
+            step: 'main',
+            name: s.name || 'Owner',
+            handle: s.handle || 'Owner',
+            pinSet: true,
+          }));
+          setOwnerStudioOpen(true);
+        }}
         onClose={() => setNovexsaModalOpen(false)}
       />
 
       <GiftCodeModal
         open={giftModalOpen}
         t={t}
+        referEnabled={state.referEnabled}
         onClose={() => setGiftModalOpen(false)}
-        onRedeem={() => setComingSoonOpen(true)}
+        onRedeem={(paused) => openComingSoon(paused ? t.referPausedMsg : undefined)}
       />
 
       <NotificationsDrawer
@@ -200,9 +240,11 @@ export default function App() {
         handle={state.handle}
         countryCode={state.countryCode}
         language={state.language}
+        testViewerMode={testViewerMode}
         onLanguageChange={(lang) => setState((s) => ({ ...s, language: lang }))}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenOwnerStudio={() => setOwnerStudioOpen(true)}
+        onExitTestViewerMode={() => setTestViewerMode(false)}
         onClose={() => setMenuOpen(false)}
       />
 
@@ -219,13 +261,16 @@ export default function App() {
         t={t}
         alertsEnabled={state.alertsEnabled}
         onToggleAlerts={() => setState((s) => ({ ...s, alertsEnabled: !s.alertsEnabled }))}
-        onResetProfile={handleResetProfile}
         onClose={() => setSettingsOpen(false)}
       />
 
       <OwnerStudioModal
         open={ownerStudioOpen}
         t={t}
+        referEnabled={state.referEnabled}
+        testViewerMode={testViewerMode}
+        onToggleRefer={(next) => setState((s) => ({ ...s, referEnabled: next }))}
+        onToggleTestViewerMode={(next) => setTestViewerMode(next)}
         onClose={() => setOwnerStudioOpen(false)}
       />
     </div>

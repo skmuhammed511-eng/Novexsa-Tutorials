@@ -74,21 +74,21 @@ export function OnboardingScreen({
         <div className="flex flex-col items-center text-center gap-3 mb-1">
           <AutoLogo name={name} size="lg" />
           <div>
-            <h1 className="text-[22px] font-bold tracking-tight text-[#F8FAFC] leading-tight">
+            <h1 className="text-[22px] font-bold tracking-tight text-[#0F172A] leading-tight">
               {t.brandTitle}
             </h1>
-            <p className="text-sm text-[#94A3B8] mt-1">{t.onboardingSubtitle}</p>
+            <p className="text-sm text-[#475569] mt-1">{t.onboardingSubtitle}</p>
           </div>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="bg-[#1E293B] border border-slate-700/60 rounded-[16px] p-4 flex flex-col gap-3.5"
+          className="surface-card p-4 flex flex-col gap-3.5"
           noValidate
         >
           {/* Full Name */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="onboard-name" className="text-xs font-semibold text-slate-300">
+            <label htmlFor="onboard-name" className="text-xs font-semibold text-[#334155]">
               {t.fullNameLabel}
             </label>
             <input
@@ -102,17 +102,17 @@ export function OnboardingScreen({
               placeholder={t.fullNamePlaceholder}
               maxLength={40}
               autoComplete="name"
-              className="w-full h-12 px-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-[15px] text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25 transition-colors"
+              className="w-full h-12 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-[15px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-colors"
             />
           </div>
 
           {/* Handle with fixed @ */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="onboard-handle" className="text-xs font-semibold text-slate-300">
+            <label htmlFor="onboard-handle" className="text-xs font-semibold text-[#334155]">
               {t.handleLabel}
             </label>
-            <div className="flex items-center h-12 rounded-[14px] bg-[#0F172A] border border-slate-700/80 focus-within:border-[#6366F1] focus-within:ring-2 focus-within:ring-[#6366F1]/25 transition-colors overflow-hidden">
-              <span className="h-full px-3.5 flex items-center justify-center text-[15px] font-semibold text-slate-400 bg-slate-800/60 border-r border-slate-700/60 select-none">
+            <div className="flex items-center h-12 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] focus-within:bg-white focus-within:border-[#4F46E5] focus-within:ring-2 focus-within:ring-[#4F46E5]/15 transition-colors overflow-hidden">
+              <span className="h-full px-3.5 flex items-center justify-center text-[15px] font-semibold text-[#475569] bg-[#F1F5F9] border-r border-[#E2E8F0] select-none">
                 @
               </span>
               <input
@@ -125,7 +125,7 @@ export function OnboardingScreen({
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
-                className="flex-1 min-w-0 h-full px-3 bg-transparent text-[15px] text-[#F8FAFC] placeholder:text-slate-500 focus:outline-none"
+                className="flex-1 min-w-0 h-full px-3 bg-transparent text-[15px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
               />
             </div>
             <p
@@ -133,8 +133,8 @@ export function OnboardingScreen({
                 handleIsValid === false
                   ? 'text-[#EF4444]'
                   : handleIsValid === true
-                    ? 'text-[#10B981]'
-                    : 'text-[#94A3B8]'
+                    ? 'text-[#059669]'
+                    : 'text-[#64748B]'
               }`}
             >
               {t.handleHint}
@@ -143,7 +143,7 @@ export function OnboardingScreen({
 
           {/* Country Dropdown */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="onboard-country" className="text-xs font-semibold text-slate-300">
+            <label htmlFor="onboard-country" className="text-xs font-semibold text-[#334155]">
               {t.countryLabel}
             </label>
             <div className="relative">
@@ -154,7 +154,7 @@ export function OnboardingScreen({
                   onCountryChange(e.target.value);
                   if (error) setError('');
                 }}
-                className="w-full h-12 pl-3.5 pr-10 rounded-[14px] bg-[#0F172A] border border-slate-700/80 text-[15px] text-[#F8FAFC] appearance-none focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25 transition-colors cursor-pointer"
+                className="w-full h-12 pl-3.5 pr-10 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-[15px] text-[#0F172A] appearance-none focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-colors cursor-pointer"
               >
                 <option value="">{t.selectCountry}</option>
                 {COUNTRIES.map((country) => (
@@ -163,33 +163,33 @@ export function OnboardingScreen({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
             </div>
           </div>
 
           {/* Secret PIN trigger field */}
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-slate-300">{t.pinLabel}</label>
+            <label className="text-xs font-semibold text-[#334155]">{t.pinLabel}</label>
             <button
               type="button"
               onClick={() => {
                 if (error) setError('');
                 onOpenPinModal();
               }}
-              className="w-full h-12 px-3.5 rounded-[14px] bg-[#0F172A] border border-slate-700/80 hover:border-slate-500/80 flex items-center justify-between gap-2 text-left transition-colors focus:outline-none focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/25 cursor-pointer"
+              className="w-full h-12 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#94A3B8] flex items-center justify-between gap-2 text-left transition-colors focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 cursor-pointer"
             >
               <span className="flex items-center gap-2.5 min-w-0">
-                <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+                <Lock className="w-4 h-4 text-[#64748B] shrink-0" />
                 {pinSet ? (
-                  <span className="text-[15px] text-[#F8FAFC] tracking-[0.22em] tabular-nums">
+                  <span className="text-[15px] text-[#0F172A] tracking-[0.22em] tabular-nums">
                     {'•'.repeat(pinLength || 4)}
                   </span>
                 ) : (
-                  <span className="text-[14px] text-slate-500 truncate">{t.pinPlaceholder}</span>
+                  <span className="text-[14px] text-[#94A3B8] truncate">{t.pinPlaceholder}</span>
                 )}
               </span>
               {pinSet && (
-                <span className="flex items-center gap-1 text-xs font-semibold text-[#10B981] shrink-0 whitespace-nowrap">
+                <span className="flex items-center gap-1 text-xs font-semibold text-[#059669] shrink-0 whitespace-nowrap">
                   <Check className="w-3.5 h-3.5" />
                   {t.pinApplied}
                 </span>
@@ -200,7 +200,7 @@ export function OnboardingScreen({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 p-3 rounded-[14px] bg-[#EF4444]/10 border border-[#EF4444]/35 text-xs text-rose-200 leading-relaxed"
+              className="flex items-start gap-2 p-3 rounded-[14px] bg-rose-50 border border-rose-200 text-xs text-rose-700 leading-relaxed"
             >
               <AlertCircle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
               <span>{error}</span>
@@ -220,9 +220,9 @@ export function OnboardingScreen({
       <button
         type="button"
         onClick={onOpenNovexsaModal}
-        className="w-full h-12 mt-4 rounded-[14px] bg-[#1E293B] border border-slate-700/70 hover:bg-slate-800 hover:border-slate-600 px-4 flex items-center justify-center gap-2.5 text-sm font-medium text-[#F8FAFC] transition-colors cursor-pointer shrink-0"
+        className="w-full h-12 mt-4 rounded-[14px] bg-white border border-[#E2E8F0] shadow-[0_4px_14px_rgba(15,23,42,0.05)] hover:bg-[#F8FAFC] hover:border-[#CBD5E1] px-4 flex items-center justify-center gap-2.5 text-sm font-semibold text-[#0F172A] transition-colors cursor-pointer shrink-0"
       >
-        <Mail className="w-4 h-4 text-[#6366F1] shrink-0" />
+        <Mail className="w-4 h-4 text-[#4F46E5] shrink-0" />
         <span className="whitespace-nowrap">{t.signInNovexsaBar}</span>
       </button>
     </div>
