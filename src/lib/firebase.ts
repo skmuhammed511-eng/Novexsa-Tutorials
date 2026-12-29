@@ -124,6 +124,36 @@ function ensureFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore } | nul
   }
 }
 
+const STALE_OWNER_STORAGE_KEYS = [
+  'novexa_owner_session',
+  'novexa_owner_email',
+  'novexa_owner_view',
+  'novexsa_owner_session',
+  'novexsa_owner',
+  'owner_logged_in',
+  'ownerSession',
+  'isOwner',
+  'novexsa_tutorials_profile_v1',
+];
+
+export function clearStaleOwnerStorage(): void {
+  try {
+    for (const key of STALE_OWNER_STORAGE_KEYS) {
+      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
+    }
+    // Remove any leftover Firebase/Owner cached flags in sessionStorage
+    const sessionKeys: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const k = window.sessionStorage.key(i);
+      if (k && /owner/i.test(k)) sessionKeys.push(k);
+    }
+    for (const k of sessionKeys) window.sessionStorage.removeItem(k);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export async function signInNovexsaAccount(
   email: string,
   password: string
@@ -132,9 +162,19 @@ export async function signInNovexsaAccount(
   if (!fb) {
     return { ok: false, error: 'Firebase unavailable.' };
   }
+  const cleanEmail = email.trim().toLowerCase();
   try {
-    const cred = await signInWithEmailAndPassword(fb.auth, email.trim(), password);
-    const normalized = (cred.user.email ?? email.trim()).toLowerCase();
+    // Clear any stale/cached Auth session before authenticating fresh
+    clearStaleOwnerStorage();
+    if (fb.auth.currentUser) {
+      try {
+        await signOut(fb.auth);
+      } catch {
+        // Proceed with fresh sign-in even if stale sign-out fails
+      }
+    }
+    const cred = await signInWithEmailAndPassword(fb.auth, cleanEmail, password);
+    const normalized = (cred.user.email ?? cleanEmail).trim().toLowerCase();
     return {
       ok: true,
       email: normalized,
@@ -150,10 +190,30 @@ export async function signInNovexsaAccount(
 }
 
 export async function signOutOwnerAccount(): Promise<void> {
+  clearStaleOwnerStorage();
   const fb = ensureFirebase();
   if (!fb) return;
   try {
     await signOut(fb.auth);
+  } catch {
+    // Ignore
+  }
+}
+
+export async function resetOwnerAuthState(): Promise<void> {
+  await signOutOwnerAccount();
+  try {
+    // Also remove any cached Firebase auth keys referencing our app
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && (k.startsWith('firebase:authUser:') || /owner/i.test(k))) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
   } catch {
     // Ignore
   }

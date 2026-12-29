@@ -243,10 +243,12 @@ export function NovexsaMailModal({ open, t, onAuthSuccess, onClose }: NovexsaMai
 
   useEffect(() => {
     if (open) {
+      setMailId('');
       setStatusMessage('');
       setErrorMessage('');
       setPassword('');
       setStpCode('');
+      setShowPassword(false);
       setSubmitting(false);
     }
   }, [open]);
@@ -746,9 +748,9 @@ export function MenuDrawer({
           <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
-                src="/icon-192.png"
+                src="/icon.png"
                 alt={t.brandTitle}
-                className="w-7 h-7 rounded-[8px] object-cover shrink-0"
+                className="w-8 h-8 rounded-[9px] object-contain shrink-0"
               />
               <h2 className="text-base font-bold text-[#0F172A] truncate">{t.brandTitle}</h2>
             </div>

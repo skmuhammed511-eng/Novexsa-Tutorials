@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import {
-  Clapperboard,
   Film,
   Tags,
   Gift,
@@ -25,6 +24,7 @@ import {
   Tv,
   Users,
   Send,
+  RotateCcw,
 } from 'lucide-react';
 import {
   saveAppSettings,
@@ -65,6 +65,7 @@ interface OwnerStudioProps {
   tutorials: TutorialItem[];
   onUpdateSettings: (partial: Partial<RemoteAppSettings>) => void;
   onOpenOfficialViewerMode: () => void;
+  onResetOwnerLoginState: () => void;
   onSignOut: () => void;
 }
 
@@ -74,6 +75,7 @@ export function OwnerStudio({
   tutorials,
   onUpdateSettings,
   onOpenOfficialViewerMode,
+  onResetOwnerLoginState,
   onSignOut,
 }: OwnerStudioProps) {
   const [section, setSection] = useState<OwnerSection>('home');
@@ -299,7 +301,7 @@ export function OwnerStudio({
     },
     {
       id: 'timers',
-      title: 'Referral & Ad Timer Settings',
+      title: 'Referral & 15-Hour Ad Timer Settings',
       subtitle: `${settings.referralBonusCredits} bonus, ${settings.watchAdsResetHours}h reset`,
       icon: Timer,
       color: 'text-[#D97706]',
@@ -307,8 +309,8 @@ export function OwnerStudio({
     },
     {
       id: 'toggles',
-      title: 'Master System Toggles',
-      subtitle: 'Live Ads, Live Payments, Referrals',
+      title: 'Master Toggles',
+      subtitle: 'Live Ads, Live Payments, Referrals (default OFF)',
       icon: SlidersHorizontal,
       color: 'text-[#EF4444]',
       bg: 'bg-rose-50 border-rose-100',
@@ -321,9 +323,11 @@ export function OwnerStudio({
       <header className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] safe-top">
         <div className="h-[60px] px-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-[11px] bg-gradient-to-br from-[#4F46E5] to-[#6366F1] flex items-center justify-center text-white shrink-0 shadow-sm">
-              <Clapperboard className="w-[18px] h-[18px]" />
-            </div>
+            <img
+              src="/icon.png"
+              alt="Novexa Learn"
+              className="w-9 h-9 rounded-[10px] object-contain shrink-0 shadow-sm"
+            />
             <div className="min-w-0">
               <h1 className="text-sm font-bold text-[#0F172A] truncate leading-tight">
                 Novexa Learn — Owner Studio
@@ -359,10 +363,10 @@ export function OwnerStudio({
             <button
               type="button"
               onClick={onOpenOfficialViewerMode}
-              className="w-full h-13 rounded-[16px] btn-primary px-4 flex items-center justify-center gap-2.5 text-[15px] font-bold cursor-pointer"
+              className="w-full h-13 rounded-[16px] btn-primary px-4 flex items-center justify-center gap-2.5 text-[14px] font-bold cursor-pointer"
             >
               <Eye className="w-5 h-5 shrink-0" />
-              <span>Open Official Viewer Mode</span>
+              <span>Go to Official Channel / Viewer Mode</span>
             </button>
 
             <div className="flex flex-col gap-2.5">
@@ -394,6 +398,17 @@ export function OwnerStudio({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onResetOwnerLoginState}
+                className="w-full h-12 rounded-[14px] bg-white border border-rose-200 hover:bg-rose-50 px-4 flex items-center justify-center gap-2 text-xs font-bold text-[#DC2626] transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                <span>Reset Owner Login State</span>
+              </button>
             </div>
           </>
         )}
@@ -873,7 +888,7 @@ export function OwnerStudio({
         {/* SECTION 6: REFERRAL & AD TIMER SETTINGS */}
         {section === 'timers' && (
           <form onSubmit={handleSaveTimerSettings} className="surface-card p-4 flex flex-col gap-3.5">
-            <h2 className="text-base font-bold text-[#0F172A]">Referral & Ad Timer Settings</h2>
+            <h2 className="text-base font-bold text-[#0F172A]">Referral & 15-Hour Ad Timer Settings</h2>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="owner-bonus" className="text-xs font-semibold text-[#334155]">

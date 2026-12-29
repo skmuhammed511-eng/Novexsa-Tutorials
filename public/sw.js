@@ -1,11 +1,9 @@
-const CACHE_NAME = 'novexa-learn-v1';
+const CACHE_NAME = 'novexa-learn-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/icon.png',
-  '/icon-192.png',
-  '/icon-maskable.png',
 ];
 
 self.addEventListener('install', (event) => {

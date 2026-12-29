@@ -7,6 +7,8 @@ import {
   subscribeTutorials,
   subscribeNotifications,
   signOutOwnerAccount,
+  clearStaleOwnerStorage,
+  resetOwnerAuthState,
   type TutorialItem,
   type NotificationItem,
   type RemoteAppSettings,
@@ -46,6 +48,7 @@ interface PersistedState {
 
 const LEGACY_STORAGE_KEY = 'novexsa_tutorials_profile_v1';
 const STORAGE_KEY = 'novexa_learn_profile_v2';
+const OWNER_RESET_MIGRATION_KEY = 'novexa_owner_reset_v3';
 
 const DEFAULT_STATE: PersistedState = {
   step: 'onboarding',
@@ -138,6 +141,17 @@ export default function App() {
   }, [state.language]);
 
   useEffect(() => {
+    clearStaleOwnerStorage();
+    try {
+      const didReset = window.localStorage.getItem(OWNER_RESET_MIGRATION_KEY);
+      if (!didReset) {
+        window.localStorage.setItem(OWNER_RESET_MIGRATION_KEY, '1');
+        void resetOwnerAuthState();
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     const unsubSettings = subscribeAppSettings((remote) => {
       setAppSettings(remote);
     });
@@ -205,6 +219,14 @@ export default function App() {
     setOwnerView('none');
   };
 
+  const handleResetOwnerLoginState = async () => {
+    await resetOwnerAuthState();
+    setOwnerEmail(null);
+    setOwnerView('none');
+    setNovexsaModalOpen(false);
+    setState((s) => ({ ...s, step: 'onboarding' }));
+  };
+
   // STANDALONE FULL-SCREEN OWNER STUDIO (ZERO viewer header, ZERO bottom nav, ZERO viewer UI!)
   if (ownerView === 'studio' && ownerEmail) {
     return (
@@ -217,6 +239,7 @@ export default function App() {
             setAppSettings((prev) => ({ ...prev, ...partial }))
           }
           onOpenOfficialViewerMode={() => setOwnerView('official_viewer')}
+          onResetOwnerLoginState={() => void handleResetOwnerLoginState()}
           onSignOut={() => void handleOwnerSignOut()}
         />
       </div>

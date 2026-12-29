@@ -72,13 +72,18 @@ export function OnboardingScreen({
     <div className="min-h-dvh flex flex-col justify-between px-4 py-6 safe-top safe-bottom">
       <div className="w-full flex-1 flex flex-col justify-center gap-4">
         <div className="flex flex-col items-center text-center gap-3 mb-1">
-          <AutoLogo name={name} size="lg" />
-          <div>
-            <h1 className="text-[22px] font-bold tracking-tight text-[#0F172A] leading-tight">
+          <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-[16px] bg-white border border-[#E2E8F0] shadow-[0_4px_14px_rgba(15,23,42,0.06)]">
+            <img
+              src="/icon.png"
+              alt={t.brandTitle}
+              className="w-9 h-9 rounded-[10px] object-contain shrink-0"
+            />
+            <h1 className="text-[20px] font-bold tracking-tight text-[#0F172A] leading-tight">
               {t.brandTitle}
             </h1>
-            <p className="text-sm text-[#475569] mt-1">{t.onboardingSubtitle}</p>
           </div>
+          <AutoLogo name={name} size="lg" />
+          <p className="text-sm text-[#475569]">{t.onboardingSubtitle}</p>
         </div>
 
         <form

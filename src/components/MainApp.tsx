@@ -1296,9 +1296,9 @@ export function MainApp({
             <div className="pointer-events-auto bg-white border border-[#E2E8F0] shadow-[0_8px_28px_rgba(15,23,42,0.12)] rounded-[14px] px-3 py-2.5 flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
-                  src="/icon-192.png"
+                  src="/icon.png"
                   alt={t.brandTitle}
-                  className="w-8 h-8 rounded-[9px] object-cover shrink-0"
+                  className="w-8 h-8 rounded-[9px] object-contain shrink-0"
                 />
                 <span className="text-sm font-bold text-[#0F172A] truncate">{t.brandTitle}</span>
               </div>
