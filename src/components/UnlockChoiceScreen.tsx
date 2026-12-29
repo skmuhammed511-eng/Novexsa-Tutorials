@@ -89,6 +89,7 @@ export function UnlockChoiceScreen({
                   {t.ultraCardTitle}
                 </h2>
                 <p className="text-xs text-[#475569] mt-0.5">{t.ultraCardDesc}</p>
+                <p className="text-[11px] font-bold text-[#059669] mt-1">{t.adFreeFeature}</p>
               </div>
             </div>
             <div className="text-right shrink-0 tabular-nums">
@@ -121,6 +122,7 @@ export function UnlockChoiceScreen({
                   {t.lifetimeCardTitle}
                 </h2>
                 <p className="text-xs text-[#475569] mt-0.5">{t.lifetimeCardDesc}</p>
+                <p className="text-[11px] font-bold text-[#059669] mt-1">{t.adFreeFeature}</p>
               </div>
             </div>
             <div className="text-right shrink-0 tabular-nums">

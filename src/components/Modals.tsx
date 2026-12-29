@@ -9,24 +9,17 @@ import {
   Mail,
   ShieldCheck,
   Gift,
+  Bell,
   BellOff,
   Globe,
   Settings,
-  Clapperboard,
   ChevronDown,
   Info,
   Smartphone,
-  Share2,
-  Send,
   CheckCircle2,
   Loader2,
   Download,
-  Plus,
-  Trash2,
-  Pencil,
-  Check,
   MessageSquarePlus,
-  CreditCard,
 } from 'lucide-react';
 import {
   COUNTRIES,
@@ -36,9 +29,8 @@ import {
 } from '../data/i18n';
 import {
   signInNovexsaAccount,
-  saveAppSettings,
-  publishTutorialToFirestore,
   submitTutorialRequest,
+  type NotificationItem,
 } from '../lib/firebase';
 import { AutoLogo } from './AutoLogo';
 
@@ -232,11 +224,11 @@ export function PinModal({
   );
 }
 
-/* ── Novexsa Mail Sign In Modal ── */
+/* ── Novexsa Mail Sign In Modal (Firebase Auth; Owner opens standalone Owner Studio) ── */
 interface NovexsaMailModalProps {
   open: boolean;
   t: TranslationSet;
-  onAuthSuccess?: (email: string) => void;
+  onAuthSuccess: (result: { email: string; isOwner: boolean }) => void;
   onClose: () => void;
 }
 
@@ -279,7 +271,7 @@ export function NovexsaMailModal({ open, t, onAuthSuccess, onClose }: NovexsaMai
     const result = await signInNovexsaAccount(mailId.trim(), password);
     setSubmitting(false);
     if (result.ok && result.email) {
-      onAuthSuccess?.(result.email);
+      onAuthSuccess({ email: result.email, isOwner: Boolean(result.isOwner) });
       onClose();
     } else {
       setStatusMessage(
@@ -645,14 +637,15 @@ export function RequestTutorialModal({
   );
 }
 
-/* ── Notifications Slide-Out Drawer ── */
+/* ── Notifications Slide-Out Drawer (live Firestore broadcasts or clean empty state) ── */
 interface NotificationsDrawerProps {
   open: boolean;
   t: TranslationSet;
+  items: NotificationItem[];
   onClose: () => void;
 }
 
-export function NotificationsDrawer({ open, t, onClose }: NotificationsDrawerProps) {
+export function NotificationsDrawer({ open, t, items, onClose }: NotificationsDrawerProps) {
   if (!open) return null;
   return (
     <div
@@ -678,19 +671,36 @@ export function NotificationsDrawer({ open, t, onClose }: NotificationsDrawerPro
           </button>
         </div>
 
-        <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 px-4">
-          <div className="w-12 h-12 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center">
-            <BellOff className="w-5 h-5 text-[#64748B]" />
+        {items.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 px-4">
+            <div className="w-12 h-12 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center">
+              <BellOff className="w-5 h-5 text-[#64748B]" />
+            </div>
+            <p className="text-sm font-semibold text-[#0F172A]">{t.alertsEmptyTitle}</p>
+            <p className="text-xs text-[#475569] leading-relaxed">{t.alertsEmptyBody}</p>
           </div>
-          <p className="text-sm font-semibold text-[#0F172A]">{t.alertsEmptyTitle}</p>
-          <p className="text-xs text-[#475569] leading-relaxed">{t.alertsEmptyBody}</p>
-        </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto py-3 flex flex-col gap-2.5">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className="p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex items-start gap-2.5"
+              >
+                <Bell className="w-4 h-4 text-[#4F46E5] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#0F172A]">{item.title}</p>
+                  <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">{item.message}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/* ── Menu Slide-Out Drawer ── */
+/* ── Menu Slide-Out Drawer (STRICT: ZERO Owner Studio links/mentions for viewers!) ── */
 interface MenuDrawerProps {
   open: boolean;
   t: TranslationSet;
@@ -698,13 +708,10 @@ interface MenuDrawerProps {
   handle: string;
   countryCode: string;
   language: LanguageCode;
-  testViewerMode: boolean;
   isInstalled: boolean;
   onInstallApp: () => void;
   onLanguageChange: (lang: LanguageCode) => void;
   onOpenSettings: () => void;
-  onOpenOwnerStudio: () => void;
-  onExitTestViewerMode: () => void;
   onClose: () => void;
 }
 
@@ -715,13 +722,10 @@ export function MenuDrawer({
   handle,
   countryCode,
   language,
-  testViewerMode,
   isInstalled,
   onInstallApp,
   onLanguageChange,
   onOpenSettings,
-  onOpenOwnerStudio,
-  onExitTestViewerMode,
   onClose,
 }: MenuDrawerProps) {
   if (!open) return null;
@@ -766,7 +770,6 @@ export function MenuDrawer({
             </div>
           </div>
 
-          {/* Country dropdown (locked) */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="drawer-country" className="text-xs font-semibold text-[#334155]">
@@ -795,7 +798,6 @@ export function MenuDrawer({
             </div>
           </div>
 
-          {/* LTR-only Language dropdown */}
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="drawer-language"
@@ -822,7 +824,6 @@ export function MenuDrawer({
             </div>
           </div>
 
-          {/* Settings Button */}
           <button
             type="button"
             onClick={() => {
@@ -835,7 +836,6 @@ export function MenuDrawer({
             <span>{t.settingsBtn}</span>
           </button>
 
-          {/* Clean "Install App" button below Language/Settings (strictly hidden once installed) */}
           {!isInstalled && (
             <button
               type="button"
@@ -844,33 +844,6 @@ export function MenuDrawer({
             >
               <Download className="w-4 h-4 shrink-0" />
               <span>{t.installAppBtn}</span>
-            </button>
-          )}
-
-          {/* Owner Studio Button */}
-          {testViewerMode ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onExitTestViewerMode();
-              }}
-              className="w-full h-12 px-3.5 rounded-[14px] btn-secondary flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer"
-            >
-              <Eye className="w-4 h-4 shrink-0" />
-              <span>{t.ownerExitViewerMode}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenOwnerStudio();
-              }}
-              className="w-full h-12 px-3.5 rounded-[14px] btn-amber flex items-center justify-center gap-2.5 text-sm font-bold cursor-pointer"
-            >
-              <Clapperboard className="w-4 h-4 shrink-0" />
-              <span>{t.ownerStudioBtn}</span>
             </button>
           )}
         </div>
@@ -1044,388 +1017,6 @@ export function SettingsModal({
             <p className="text-xs text-[#475569] leading-relaxed">{t.deviceLockDesc}</p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full h-11 rounded-[14px] btn-secondary text-sm font-semibold cursor-pointer"
-        >
-          {t.closeBtn}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* ── Owner Studio Modal (Dynamic Categories + Master Prompt Publish + Toggles) ── */
-interface OwnerStudioModalProps {
-  open: boolean;
-  t: TranslationSet;
-  referEnabled: boolean;
-  livePaymentsAndAds: boolean;
-  testViewerMode: boolean;
-  categories: string[];
-  onUpdateCategories: (next: string[]) => void;
-  onToggleRefer: (next: boolean) => void;
-  onToggleLive: (next: boolean) => void;
-  onToggleTestViewerMode: (next: boolean) => void;
-  onClose: () => void;
-}
-
-export function OwnerStudioModal({
-  open,
-  t,
-  referEnabled,
-  livePaymentsAndAds,
-  testViewerMode,
-  categories,
-  onUpdateCategories,
-  onToggleRefer,
-  onToggleLive,
-  onToggleTestViewerMode,
-  onClose,
-}: OwnerStudioModalProps) {
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState(categories[0] ?? 'Video Editing');
-  const [url, setUrl] = useState('');
-  const [masterPrompt, setMasterPrompt] = useState('');
-  const [publishing, setPublishing] = useState(false);
-  const [publishMsg, setPublishMsg] = useState('');
-  const [newCatName, setNewCatName] = useState('');
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [editingValue, setEditingValue] = useState('');
-
-  useEffect(() => {
-    if (open) {
-      setPublishMsg('');
-      setEditingIndex(null);
-      if (categories.length > 0 && !categories.includes(category)) {
-        setCategory(categories[0]);
-      }
-    }
-  }, [open, categories, category]);
-
-  if (!open) return null;
-
-  const handleReferToggle = async () => {
-    const next = !referEnabled;
-    onToggleRefer(next);
-    await saveAppSettings({ referAndEarnEnabled: next });
-  };
-
-  const handleLiveToggle = async () => {
-    const next = !livePaymentsAndAds;
-    onToggleLive(next);
-    await saveAppSettings({ livePaymentsAndAds: next });
-  };
-
-  const handleAddCategory = async () => {
-    const trimmed = newCatName.trim();
-    if (!trimmed || categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) return;
-    const next = [...categories, trimmed];
-    onUpdateCategories(next);
-    setNewCatName('');
-    await saveAppSettings({ categories: next });
-  };
-
-  const handleSaveEditCategory = async (idx: number) => {
-    const trimmed = editingValue.trim();
-    if (!trimmed) {
-      setEditingIndex(null);
-      return;
-    }
-    const next = categories.map((c, i) => (i === idx ? trimmed : c));
-    onUpdateCategories(next);
-    setEditingIndex(null);
-    await saveAppSettings({ categories: next });
-  };
-
-  const handleDeleteCategory = async (idx: number) => {
-    if (categories.length <= 1) return;
-    const next = categories.filter((_, i) => i !== idx);
-    onUpdateCategories(next);
-    await saveAppSettings({ categories: next });
-  };
-
-  const handlePublish = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setPublishing(true);
-    setPublishMsg('');
-    const res = await publishTutorialToFirestore({
-      title,
-      category,
-      url,
-      masterPrompt,
-      description: '',
-    });
-    setPublishing(false);
-    if (res.ok) {
-      setTitle('');
-      setUrl('');
-      setMasterPrompt('');
-      setPublishMsg(t.ownerPublishedSuccess);
-    } else {
-      setPublishMsg(`${t.ownerPublishedLocalNotice} (${res.error})`);
-    }
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="owner-studio-title"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_24px_60px_rgba(15,23,42,0.22)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[12px] bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
-              <Clapperboard className="w-5 h-5 text-[#D97706]" />
-            </div>
-            <div>
-              <h2 id="owner-studio-title" className="text-base font-bold text-[#0F172A] leading-tight">
-                {t.ownerStudioTitle}
-              </h2>
-              <span className="text-[11px] font-semibold text-[#059669]">
-                {t.ownerStudioBadge}
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <p className="text-xs text-[#475569] leading-relaxed">{t.ownerStudioBody}</p>
-
-        {/* Test Viewer Mode Toggle */}
-        <button
-          type="button"
-          onClick={() => {
-            onToggleTestViewerMode(!testViewerMode);
-            if (!testViewerMode) onClose();
-          }}
-          className="w-full p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-        >
-          <div className="min-w-0">
-            <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
-              <Eye className="w-4 h-4 text-[#4F46E5]" />
-              {t.ownerViewerModeLabel}
-            </span>
-            <p className="text-xs text-[#475569] mt-0.5 leading-snug">{t.ownerViewerModeDesc}</p>
-          </div>
-          <span
-            className={`w-11 h-6 rounded-full p-0.5 shrink-0 transition-colors flex items-center ${
-              testViewerMode ? 'bg-[#4F46E5] justify-end' : 'bg-[#CBD5E1] justify-start'
-            }`}
-          >
-            <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
-          </span>
-        </button>
-
-        {/* Refer & Earn Global Toggle */}
-        <button
-          type="button"
-          onClick={handleReferToggle}
-          className="w-full p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-        >
-          <div className="min-w-0">
-            <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
-              <Share2 className="w-4 h-4 text-[#10B981]" />
-              {t.ownerReferToggleLabel}
-            </span>
-            <p className="text-xs text-[#475569] mt-0.5 leading-snug">{t.ownerReferToggleDesc}</p>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-              referEnabled
-                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                : 'bg-amber-100 text-amber-800 border border-amber-200'
-            }`}
-          >
-            {referEnabled ? t.ownerReferOn : t.ownerReferOff}
-          </span>
-        </button>
-
-        {/* Live Payments & Ads Toggle */}
-        <button
-          type="button"
-          onClick={handleLiveToggle}
-          className="w-full p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-        >
-          <div className="min-w-0">
-            <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
-              <CreditCard className="w-4 h-4 text-[#D97706]" />
-              {t.ownerLiveToggleLabel}
-            </span>
-            <p className="text-xs text-[#475569] mt-0.5 leading-snug">{t.ownerLiveToggleDesc}</p>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-              livePaymentsAndAds
-                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                : 'bg-amber-100 text-amber-800 border border-amber-200'
-            }`}
-          >
-            {livePaymentsAndAds ? t.ownerReferOn : t.ownerReferOff}
-          </span>
-        </button>
-
-        {/* Dynamic Categories Manager */}
-        <div className="p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-2.5">
-          <h3 className="text-sm font-bold text-[#0F172A]">{t.ownerCatsTitle}</h3>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              placeholder={t.ownerAddCatPlaceholder}
-              className="flex-1 min-w-0 h-10 px-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5]"
-            />
-            <button
-              type="button"
-              onClick={handleAddCategory}
-              disabled={!newCatName.trim()}
-              className="h-10 px-3.5 rounded-[12px] btn-primary text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t.ownerAddCatBtn}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-1.5 max-h-[160px] overflow-y-auto">
-            {categories.map((cat, idx) => (
-              <div
-                key={`${cat}-${idx}`}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-[10px] bg-white border border-[#E2E8F0]"
-              >
-                {editingIndex === idx ? (
-                  <>
-                    <input
-                      type="text"
-                      value={editingValue}
-                      onChange={(e) => setEditingValue(e.target.value)}
-                      className="flex-1 min-w-0 h-8 px-2 rounded-[8px] bg-[#F8FAFC] border border-[#4F46E5] text-xs text-[#0F172A] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleSaveEditCategory(idx)}
-                      aria-label="Save category"
-                      className="w-8 h-8 rounded-[8px] bg-emerald-50 text-[#059669] flex items-center justify-center cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="flex-1 min-w-0 text-xs font-semibold text-[#0F172A] truncate">
-                      {cat}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingIndex(idx);
-                        setEditingValue(cat);
-                      }}
-                      aria-label={`Edit ${cat}`}
-                      className="w-7 h-7 rounded-[8px] text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] flex items-center justify-center cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCategory(idx)}
-                      disabled={categories.length <= 1}
-                      aria-label={`Delete ${cat}`}
-                      className="w-7 h-7 rounded-[8px] text-[#EF4444] hover:bg-rose-50 flex items-center justify-center cursor-pointer disabled:opacity-35"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Publish Tutorial to Firestore */}
-        <form
-          onSubmit={handlePublish}
-          className="p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-2.5"
-        >
-          <h3 className="text-sm font-bold text-[#0F172A]">{t.ownerPublishTitle}</h3>
-
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t.ownerTutTitlePlaceholder}
-            className="w-full h-11 px-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5]"
-          />
-
-          <div className="relative">
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full h-11 pl-3 pr-9 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] appearance-none focus:outline-none focus:border-[#4F46E5]"
-            >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-          </div>
-
-          <input
-            type="url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder={t.ownerTutUrlPlaceholder}
-            className="w-full h-11 px-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5]"
-          />
-
-          <textarea
-            value={masterPrompt}
-            onChange={(e) => setMasterPrompt(e.target.value)}
-            rows={2}
-            placeholder={t.ownerTutPromptPlaceholder}
-            className="w-full p-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] resize-none focus:outline-none focus:border-[#4F46E5]"
-          />
-
-          {publishMsg && (
-            <div className="flex items-start gap-2 p-2.5 rounded-[12px] bg-indigo-50 border border-indigo-200 text-xs text-indigo-800 leading-relaxed">
-              <CheckCircle2 className="w-4 h-4 text-[#4F46E5] shrink-0 mt-0.5" />
-              <span>{publishMsg}</span>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={publishing || !title.trim()}
-            className="w-full h-11 rounded-[12px] btn-amber text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            {publishing ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4" />
-            )}
-            <span>{t.ownerPublishBtn}</span>
-          </button>
-        </form>
-
-        <p className="text-[11px] text-[#64748B] text-center">{t.ownerAuthNote}</p>
 
         <button
           type="button"

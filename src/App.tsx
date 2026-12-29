@@ -1,15 +1,21 @@
 import { useState, useEffect } from 'react';
 import { TRANSLATIONS, type LanguageCode } from './data/i18n';
 import {
-  DEFAULT_CATEGORIES,
+  DEFAULT_APP_SETTINGS,
+  OWNER_EMAIL,
   subscribeAppSettings,
   subscribeTutorials,
+  subscribeNotifications,
+  signOutOwnerAccount,
   type TutorialItem,
+  type NotificationItem,
+  type RemoteAppSettings,
 } from './lib/firebase';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { UnlockChoiceScreen } from './components/UnlockChoiceScreen';
 import { MainApp, type SavedPromptItem } from './components/MainApp';
+import { OwnerStudio } from './components/OwnerStudio';
 import {
   ComingSoonModal,
   PinModal,
@@ -20,13 +26,12 @@ import {
   MenuDrawer,
   EditNameModal,
   SettingsModal,
-  OwnerStudioModal,
 } from './components/Modals';
 
-type AppStep = 'onboarding' | 'unlock' | 'main';
+type AppStep = 'onboarding' | 'unlock' | 'main' | 'owner_studio';
 
 interface PersistedState {
-  step: AppStep;
+  step: Exclude<AppStep, 'owner_studio'>;
   name: string;
   handle: string;
   countryCode: string;
@@ -34,14 +39,11 @@ interface PersistedState {
   pinLength: number;
   language: LanguageCode;
   alertsEnabled: boolean;
-  referEnabled: boolean;
-  livePaymentsAndAds: boolean;
-  categories: string[];
+  watchAdsResetAt: number | null;
   watchProgress: Record<string, number>;
   savedPrompts: SavedPromptItem[];
 }
 
-// Rotated key deletes the previously created local profile cleanly while keeping future One Device = One Account lock intact
 const LEGACY_STORAGE_KEY = 'novexsa_tutorials_profile_v1';
 const STORAGE_KEY = 'novexa_learn_profile_v2';
 
@@ -54,21 +56,18 @@ const DEFAULT_STATE: PersistedState = {
   pinLength: 4,
   language: 'en',
   alertsEnabled: true,
-  referEnabled: false,
-  livePaymentsAndAds: false,
-  categories: DEFAULT_CATEGORIES,
+  watchAdsResetAt: null,
   watchProgress: {},
   savedPrompts: [],
 };
 
 function loadState(): PersistedState {
   try {
-    // Delete the old profile the user asked to remove
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    const validStep: AppStep =
+    const validStep: PersistedState['step'] =
       parsed.step === 'onboarding' || parsed.step === 'unlock' || parsed.step === 'main'
         ? parsed.step
         : 'onboarding';
@@ -76,9 +75,6 @@ function loadState(): PersistedState {
       parsed.language === 'en' || parsed.language === 'bn' || parsed.language === 'hi'
         ? parsed.language
         : 'en';
-    const validCategories = Array.isArray(parsed.categories)
-      ? parsed.categories.map((c) => String(c).trim()).filter(Boolean)
-      : DEFAULT_CATEGORIES;
     return {
       step: validStep,
       name: typeof parsed.name === 'string' ? parsed.name : '',
@@ -91,10 +87,8 @@ function loadState(): PersistedState {
           : 4,
       language: validLang,
       alertsEnabled: typeof parsed.alertsEnabled === 'boolean' ? parsed.alertsEnabled : true,
-      referEnabled: typeof parsed.referEnabled === 'boolean' ? parsed.referEnabled : false,
-      livePaymentsAndAds:
-        typeof parsed.livePaymentsAndAds === 'boolean' ? parsed.livePaymentsAndAds : false,
-      categories: validCategories.length > 0 ? validCategories : DEFAULT_CATEGORIES,
+      watchAdsResetAt:
+        typeof parsed.watchAdsResetAt === 'number' ? parsed.watchAdsResetAt : null,
       watchProgress:
         parsed.watchProgress && typeof parsed.watchProgress === 'object'
           ? parsed.watchProgress
@@ -108,8 +102,13 @@ function loadState(): PersistedState {
 
 export default function App() {
   const [state, setState] = useState<PersistedState>(loadState);
+  const [appSettings, setAppSettings] = useState<RemoteAppSettings>(DEFAULT_APP_SETTINGS);
   const [tutorials, setTutorials] = useState<TutorialItem[]>([]);
-  const [testViewerMode, setTestViewerMode] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  // Strict Owner Studio session (completely isolated from normal viewers!)
+  const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
+  const [ownerView, setOwnerView] = useState<'none' | 'studio' | 'official_viewer'>('none');
 
   const { isInstalled, install } = usePWAInstall();
 
@@ -124,7 +123,6 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editNameOpen, setEditNameOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [ownerStudioOpen, setOwnerStudioOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -141,37 +139,32 @@ export default function App() {
 
   useEffect(() => {
     const unsubSettings = subscribeAppSettings((remote) => {
-      setState((s) => ({
-        ...s,
-        referEnabled: remote.referAndEarnEnabled,
-        livePaymentsAndAds: remote.livePaymentsAndAds,
-        categories: remote.categories,
-      }));
+      setAppSettings(remote);
     });
     const unsubTutorials = subscribeTutorials((items) => {
       setTutorials(items);
     });
+    const unsubNotifications = subscribeNotifications((items) => {
+      setNotifications(items);
+    });
     return () => {
       unsubSettings();
       unsubTutorials();
+      unsubNotifications();
     };
   }, []);
 
   const t = TRANSLATIONS[state.language];
+  const isOfficialViewerMode = ownerView === 'official_viewer' && Boolean(ownerEmail);
 
   const openComingSoon = (customBody?: string) => {
     setComingSoonCustomBody(customBody);
     setComingSoonOpen(true);
   };
 
-  const handleInstallApp = () => {
-    void install();
-  };
-
   const handleSavePrompt = (tutorialTitle: string, prompt: string) => {
     setState((s) => {
-      const exists = s.savedPrompts.some((p) => p.prompt === prompt);
-      if (exists) return s;
+      if (s.savedPrompts.some((p) => p.prompt === prompt)) return s;
       const next: SavedPromptItem[] = [
         {
           id: `${Date.now()}`,
@@ -206,9 +199,33 @@ export default function App() {
     });
   };
 
+  const handleOwnerSignOut = async () => {
+    await signOutOwnerAccount();
+    setOwnerEmail(null);
+    setOwnerView('none');
+  };
+
+  // STANDALONE FULL-SCREEN OWNER STUDIO (ZERO viewer header, ZERO bottom nav, ZERO viewer UI!)
+  if (ownerView === 'studio' && ownerEmail) {
+    return (
+      <div dir="ltr" className="app-shell">
+        <OwnerStudio
+          ownerEmail={ownerEmail}
+          settings={appSettings}
+          tutorials={tutorials}
+          onUpdateSettings={(partial) =>
+            setAppSettings((prev) => ({ ...prev, ...partial }))
+          }
+          onOpenOfficialViewerMode={() => setOwnerView('official_viewer')}
+          onSignOut={() => void handleOwnerSignOut()}
+        />
+      </div>
+    );
+  }
+
   return (
     <div dir="ltr" className="app-shell">
-      {state.step === 'onboarding' && (
+      {!isOfficialViewerMode && state.step === 'onboarding' && (
         <OnboardingScreen
           t={t}
           name={state.name}
@@ -225,7 +242,7 @@ export default function App() {
         />
       )}
 
-      {state.step === 'unlock' && (
+      {!isOfficialViewerMode && state.step === 'unlock' && (
         <UnlockChoiceScreen
           t={t}
           name={state.name}
@@ -236,23 +253,28 @@ export default function App() {
         />
       )}
 
-      {state.step === 'main' && (
+      {(isOfficialViewerMode || state.step === 'main') && (
         <MainApp
           t={t}
-          name={state.name}
-          handle={state.handle}
+          name={isOfficialViewerMode ? 'Owner' : state.name}
+          handle={isOfficialViewerMode ? 'NovexaOwner' : state.handle}
           countryCode={state.countryCode}
           pinLength={state.pinLength}
           credits={0}
-          referEnabled={state.referEnabled}
-          livePaymentsAndAds={state.livePaymentsAndAds}
-          testViewerMode={testViewerMode}
+          referEnabled={appSettings.referAndEarnEnabled}
+          referralBonusCredits={appSettings.referralBonusCredits}
+          liveAds={appSettings.liveAds}
+          livePayments={appSettings.livePayments}
+          watchAdsResetHours={appSettings.watchAdsResetHours}
+          watchAdsResetAt={state.watchAdsResetAt}
+          isOfficialViewerMode={isOfficialViewerMode}
+          isAdFree={isOfficialViewerMode}
           isInstalled={isInstalled}
-          categories={state.categories}
+          categories={appSettings.categories}
           tutorials={tutorials}
           watchProgress={state.watchProgress}
           savedPrompts={state.savedPrompts}
-          onInstallApp={handleInstallApp}
+          onInstallApp={() => void install()}
           onSavePrompt={handleSavePrompt}
           onDeletePrompt={handleDeletePrompt}
           onAdvanceProgress={handleAdvanceProgress}
@@ -261,7 +283,7 @@ export default function App() {
           onOpenMenu={() => setMenuOpen(true)}
           onOpenEditName={() => setEditNameOpen(true)}
           onOpenRequestTutorial={() => setRequestModalOpen(true)}
-          onExitTestViewerMode={() => setTestViewerMode(false)}
+          onBackToOwnerStudio={() => setOwnerView('studio')}
           onTriggerComingSoon={openComingSoon}
         />
       )}
@@ -288,15 +310,13 @@ export default function App() {
       <NovexsaMailModal
         open={novexsaModalOpen}
         t={t}
-        onAuthSuccess={() => {
-          setState((s) => ({
-            ...s,
-            step: 'main',
-            name: s.name || 'Owner',
-            handle: s.handle || 'Owner',
-            pinSet: true,
-          }));
-          setOwnerStudioOpen(true);
+        onAuthSuccess={({ email, isOwner }) => {
+          if (isOwner || email.toLowerCase() === OWNER_EMAIL) {
+            setOwnerEmail(email);
+            setOwnerView('studio');
+          } else {
+            setState((s) => ({ ...s, step: 'main' }));
+          }
         }}
         onClose={() => setNovexsaModalOpen(false)}
       />
@@ -304,7 +324,7 @@ export default function App() {
       <GiftCodeModal
         open={giftModalOpen}
         t={t}
-        referEnabled={state.referEnabled}
+        referEnabled={appSettings.referAndEarnEnabled}
         onClose={() => setGiftModalOpen(false)}
         onRedeem={(paused) => openComingSoon(paused ? t.referPausedMsg : undefined)}
       />
@@ -312,38 +332,36 @@ export default function App() {
       <RequestTutorialModal
         open={requestModalOpen}
         t={t}
-        categories={state.categories}
-        userHandle={state.handle}
+        categories={appSettings.categories}
+        userHandle={isOfficialViewerMode ? 'NovexaOwner' : state.handle}
         onClose={() => setRequestModalOpen(false)}
       />
 
       <NotificationsDrawer
         open={notificationsOpen}
         t={t}
+        items={notifications}
         onClose={() => setNotificationsOpen(false)}
       />
 
       <MenuDrawer
         open={menuOpen}
         t={t}
-        name={state.name}
-        handle={state.handle}
+        name={isOfficialViewerMode ? 'Owner' : state.name}
+        handle={isOfficialViewerMode ? 'NovexaOwner' : state.handle}
         countryCode={state.countryCode}
         language={state.language}
-        testViewerMode={testViewerMode}
         isInstalled={isInstalled}
-        onInstallApp={handleInstallApp}
+        onInstallApp={() => void install()}
         onLanguageChange={(lang) => setState((s) => ({ ...s, language: lang }))}
         onOpenSettings={() => setSettingsOpen(true)}
-        onOpenOwnerStudio={() => setOwnerStudioOpen(true)}
-        onExitTestViewerMode={() => setTestViewerMode(false)}
         onClose={() => setMenuOpen(false)}
       />
 
       <EditNameModal
         open={editNameOpen}
         t={t}
-        currentName={state.name}
+        currentName={isOfficialViewerMode ? 'Owner' : state.name}
         onSave={(newName) => setState((s) => ({ ...s, name: newName }))}
         onClose={() => setEditNameOpen(false)}
       />
@@ -354,20 +372,6 @@ export default function App() {
         alertsEnabled={state.alertsEnabled}
         onToggleAlerts={() => setState((s) => ({ ...s, alertsEnabled: !s.alertsEnabled }))}
         onClose={() => setSettingsOpen(false)}
-      />
-
-      <OwnerStudioModal
-        open={ownerStudioOpen}
-        t={t}
-        referEnabled={state.referEnabled}
-        livePaymentsAndAds={state.livePaymentsAndAds}
-        testViewerMode={testViewerMode}
-        categories={state.categories}
-        onUpdateCategories={(next) => setState((s) => ({ ...s, categories: next }))}
-        onToggleRefer={(next) => setState((s) => ({ ...s, referEnabled: next }))}
-        onToggleLive={(next) => setState((s) => ({ ...s, livePaymentsAndAds: next }))}
-        onToggleTestViewerMode={(next) => setTestViewerMode(next)}
-        onClose={() => setOwnerStudioOpen(false)}
       />
     </div>
   );
