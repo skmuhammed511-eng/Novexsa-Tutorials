@@ -6,11 +6,15 @@ import {
   subscribeAppSettings,
   subscribeTutorials,
   subscribeNotifications,
+  subscribeGiftOffers,
+  subscribeOwnerAuthState,
+  saveOwnerSession,
+  loadOwnerSession,
   signOutOwnerAccount,
-  clearStaleOwnerStorage,
   resetOwnerAuthState,
   type TutorialItem,
   type NotificationItem,
+  type GiftOfferItem,
   type RemoteAppSettings,
 } from './lib/firebase';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -48,7 +52,6 @@ interface PersistedState {
 
 const LEGACY_STORAGE_KEY = 'novexsa_tutorials_profile_v1';
 const STORAGE_KEY = 'novexa_learn_profile_v2';
-const OWNER_RESET_MIGRATION_KEY = 'novexa_owner_reset_v3';
 
 const DEFAULT_STATE: PersistedState = {
   step: 'onboarding',
@@ -108,10 +111,15 @@ export default function App() {
   const [appSettings, setAppSettings] = useState<RemoteAppSettings>(DEFAULT_APP_SETTINGS);
   const [tutorials, setTutorials] = useState<TutorialItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [giftOffers, setGiftOffers] = useState<GiftOfferItem[]>([]);
 
-  // Strict Owner Studio session (completely isolated from normal viewers!)
-  const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
-  const [ownerView, setOwnerView] = useState<'none' | 'studio' | 'official_viewer'>('none');
+  // Strict persistent Owner Studio routing (role + activeView in state & localStorage!)
+  const [initialOwner] = useState(() => loadOwnerSession());
+  const [role, setRole] = useState<'owner' | 'viewer'>(initialOwner.role);
+  const [ownerEmail, setOwnerEmail] = useState<string | null>(initialOwner.email);
+  const [activeView, setActiveView] = useState<'owner_studio' | 'official_viewer' | 'viewer'>(
+    initialOwner.role === 'owner' ? initialOwner.activeView : 'viewer'
+  );
 
   const { isInstalled, install } = usePWAInstall();
 
@@ -141,16 +149,15 @@ export default function App() {
   }, [state.language]);
 
   useEffect(() => {
-    clearStaleOwnerStorage();
-    try {
-      const didReset = window.localStorage.getItem(OWNER_RESET_MIGRATION_KEY);
-      if (!didReset) {
-        window.localStorage.setItem(OWNER_RESET_MIGRATION_KEY, '1');
-        void resetOwnerAuthState();
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    const unsubOwnerAuth = subscribeOwnerAuthState((detectedEmail) => {
+      setRole('owner');
+      setOwnerEmail(detectedEmail);
+      setActiveView((prev) => {
+        const nextView = prev === 'official_viewer' ? 'official_viewer' : 'owner_studio';
+        saveOwnerSession(detectedEmail, nextView);
+        return nextView;
+      });
+    });
 
     const unsubSettings = subscribeAppSettings((remote) => {
       setAppSettings(remote);
@@ -161,15 +168,21 @@ export default function App() {
     const unsubNotifications = subscribeNotifications((items) => {
       setNotifications(items);
     });
+    const unsubGiftOffers = subscribeGiftOffers((items) => {
+      setGiftOffers(items);
+    });
     return () => {
+      unsubOwnerAuth();
       unsubSettings();
       unsubTutorials();
       unsubNotifications();
+      unsubGiftOffers();
     };
   }, []);
 
   const t = TRANSLATIONS[state.language];
-  const isOfficialViewerMode = ownerView === 'official_viewer' && Boolean(ownerEmail);
+  const isOwner = role === 'owner';
+  const isOfficialViewerMode = isOwner && activeView === 'official_viewer';
 
   const openComingSoon = (customBody?: string) => {
     setComingSoonCustomBody(customBody);
@@ -215,30 +228,45 @@ export default function App() {
 
   const handleOwnerSignOut = async () => {
     await signOutOwnerAccount();
+    setRole('viewer');
     setOwnerEmail(null);
-    setOwnerView('none');
+    setActiveView('viewer');
   };
 
   const handleResetOwnerLoginState = async () => {
     await resetOwnerAuthState();
+    setRole('viewer');
     setOwnerEmail(null);
-    setOwnerView('none');
+    setActiveView('viewer');
     setNovexsaModalOpen(false);
     setState((s) => ({ ...s, step: 'onboarding' }));
   };
 
-  // STANDALONE FULL-SCREEN OWNER STUDIO (ZERO viewer header, ZERO bottom nav, ZERO viewer UI!)
-  if (ownerView === 'studio' && ownerEmail) {
+  const handleEnterOfficialViewerMode = () => {
+    const email = ownerEmail || OWNER_EMAIL;
+    saveOwnerSession(email, 'official_viewer');
+    setActiveView('official_viewer');
+  };
+
+  const handleReturnToOwnerStudio = () => {
+    const email = ownerEmail || OWNER_EMAIL;
+    saveOwnerSession(email, 'owner_studio');
+    setActiveView('owner_studio');
+  };
+
+  // STRICT RULE: Owner account ALWAYS renders standalone full-screen Owner Studio unless explicitly viewing Official Viewer Mode.
+  // Normal viewer header, bottom nav bar, and Credits pill are completely hidden.
+  if (isOwner && activeView !== 'official_viewer') {
     return (
       <div dir="ltr" className="app-shell">
         <OwnerStudio
-          ownerEmail={ownerEmail}
+          ownerEmail={ownerEmail || OWNER_EMAIL}
           settings={appSettings}
           tutorials={tutorials}
           onUpdateSettings={(partial) =>
             setAppSettings((prev) => ({ ...prev, ...partial }))
           }
-          onOpenOfficialViewerMode={() => setOwnerView('official_viewer')}
+          onOpenOfficialViewerMode={handleEnterOfficialViewerMode}
           onResetOwnerLoginState={() => void handleResetOwnerLoginState()}
           onSignOut={() => void handleOwnerSignOut()}
         />
@@ -306,7 +334,7 @@ export default function App() {
           onOpenMenu={() => setMenuOpen(true)}
           onOpenEditName={() => setEditNameOpen(true)}
           onOpenRequestTutorial={() => setRequestModalOpen(true)}
-          onBackToOwnerStudio={() => setOwnerView('studio')}
+          onBackToOwnerStudio={handleReturnToOwnerStudio}
           onTriggerComingSoon={openComingSoon}
         />
       )}
@@ -333,10 +361,13 @@ export default function App() {
       <NovexsaMailModal
         open={novexsaModalOpen}
         t={t}
-        onAuthSuccess={({ email, isOwner }) => {
-          if (isOwner || email.toLowerCase() === OWNER_EMAIL) {
-            setOwnerEmail(email);
-            setOwnerView('studio');
+        onAuthSuccess={({ email, isOwner: isOwnerAuth }) => {
+          const normalized = email.trim().toLowerCase();
+          if (isOwnerAuth || normalized === OWNER_EMAIL) {
+            saveOwnerSession(OWNER_EMAIL, 'owner_studio');
+            setRole('owner');
+            setOwnerEmail(OWNER_EMAIL);
+            setActiveView('owner_studio');
           } else {
             setState((s) => ({ ...s, step: 'main' }));
           }
@@ -347,8 +378,11 @@ export default function App() {
       <GiftCodeModal
         open={giftModalOpen}
         t={t}
+        offers={giftOffers}
+        livePayments={appSettings.livePayments}
         referEnabled={appSettings.referAndEarnEnabled}
         onClose={() => setGiftModalOpen(false)}
+        onClaimOffer={() => openComingSoon()}
         onRedeem={(paused) => openComingSoon(paused ? t.referPausedMsg : undefined)}
       />
 

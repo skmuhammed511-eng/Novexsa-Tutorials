@@ -3,6 +3,7 @@ import {
   getAuth,
   signInWithEmailAndPassword,
   signOut,
+  onAuthStateChanged,
   type Auth,
 } from 'firebase/auth';
 import {
@@ -70,6 +71,17 @@ export interface GiftCodeItem {
   createdAt?: number;
 }
 
+export interface GiftOfferItem {
+  id: string;
+  title: string;
+  type: 'free_gift' | 'discount_offer';
+  originalPrice?: string;
+  offerPrice: string;
+  description: string;
+  active: boolean;
+  createdAt?: number;
+}
+
 export interface NotificationItem {
   id: string;
   title: string;
@@ -124,33 +136,80 @@ function ensureFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore } | nul
   }
 }
 
-const STALE_OWNER_STORAGE_KEYS = [
-  'novexa_owner_session',
-  'novexa_owner_email',
-  'novexa_owner_view',
-  'novexsa_owner_session',
-  'novexsa_owner',
-  'owner_logged_in',
-  'ownerSession',
-  'isOwner',
-  'novexsa_tutorials_profile_v1',
-];
+export const OWNER_ROLE_KEY = 'role';
+export const OWNER_VIEW_KEY = 'activeView';
+export const OWNER_EMAIL_KEY = 'novexa_owner_email';
+
+export type StoredOwnerView = 'owner_studio' | 'official_viewer';
+
+export function saveOwnerSession(
+  email: string,
+  activeView: StoredOwnerView = 'owner_studio'
+): void {
+  try {
+    window.localStorage.setItem(OWNER_ROLE_KEY, 'owner');
+    window.localStorage.setItem(OWNER_VIEW_KEY, activeView);
+    window.localStorage.setItem(OWNER_EMAIL_KEY, email.trim().toLowerCase());
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function loadOwnerSession(): {
+  role: 'owner' | 'viewer';
+  activeView: StoredOwnerView;
+  email: string | null;
+} {
+  try {
+    const role = window.localStorage.getItem(OWNER_ROLE_KEY);
+    const view = window.localStorage.getItem(OWNER_VIEW_KEY);
+    const email = window.localStorage.getItem(OWNER_EMAIL_KEY);
+    if (role === 'owner' && email && email.trim().toLowerCase() === OWNER_EMAIL) {
+      return {
+        role: 'owner',
+        activeView: view === 'official_viewer' ? 'official_viewer' : 'owner_studio',
+        email: OWNER_EMAIL,
+      };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return { role: 'viewer', activeView: 'owner_studio', email: null };
+}
 
 export function clearStaleOwnerStorage(): void {
   try {
-    for (const key of STALE_OWNER_STORAGE_KEYS) {
-      window.localStorage.removeItem(key);
-      window.sessionStorage.removeItem(key);
-    }
-    // Remove any leftover Firebase/Owner cached flags in sessionStorage
-    const sessionKeys: string[] = [];
-    for (let i = 0; i < window.sessionStorage.length; i += 1) {
-      const k = window.sessionStorage.key(i);
-      if (k && /owner/i.test(k)) sessionKeys.push(k);
-    }
-    for (const k of sessionKeys) window.sessionStorage.removeItem(k);
+    window.localStorage.removeItem(OWNER_ROLE_KEY);
+    window.localStorage.removeItem(OWNER_VIEW_KEY);
+    window.localStorage.removeItem(OWNER_EMAIL_KEY);
+    window.localStorage.removeItem('novexa_owner_session');
+    window.localStorage.removeItem('novexa_owner_email');
+    window.localStorage.removeItem('novexa_owner_view');
+    window.localStorage.removeItem('novexsa_owner_session');
+    window.localStorage.removeItem('novexsa_owner');
+    window.localStorage.removeItem('owner_logged_in');
+    window.localStorage.removeItem('ownerSession');
+    window.localStorage.removeItem('isOwner');
+    window.localStorage.removeItem('novexsa_tutorials_profile_v1');
   } catch {
     // Ignore storage access errors
+  }
+}
+
+export function subscribeOwnerAuthState(
+  onOwnerDetected: (email: string) => void
+): () => void {
+  const fb = ensureFirebase();
+  if (!fb) return () => {};
+  try {
+    return onAuthStateChanged(fb.auth, (user) => {
+      const normalized = (user?.email ?? '').trim().toLowerCase();
+      if (normalized === OWNER_EMAIL) {
+        onOwnerDetected(OWNER_EMAIL);
+      }
+    });
+  } catch {
+    return () => {};
   }
 }
 
@@ -164,21 +223,16 @@ export async function signInNovexsaAccount(
   }
   const cleanEmail = email.trim().toLowerCase();
   try {
-    // Clear any stale/cached Auth session before authenticating fresh
-    clearStaleOwnerStorage();
-    if (fb.auth.currentUser) {
-      try {
-        await signOut(fb.auth);
-      } catch {
-        // Proceed with fresh sign-in even if stale sign-out fails
-      }
-    }
     const cred = await signInWithEmailAndPassword(fb.auth, cleanEmail, password);
     const normalized = (cred.user.email ?? cleanEmail).trim().toLowerCase();
+    const isOwner = normalized === OWNER_EMAIL;
+    if (isOwner) {
+      saveOwnerSession(normalized, 'owner_studio');
+    }
     return {
       ok: true,
       email: normalized,
-      isOwner: normalized === OWNER_EMAIL,
+      isOwner,
     };
   } catch (err: unknown) {
     const message =
@@ -203,11 +257,10 @@ export async function signOutOwnerAccount(): Promise<void> {
 export async function resetOwnerAuthState(): Promise<void> {
   await signOutOwnerAccount();
   try {
-    // Also remove any cached Firebase auth keys referencing our app
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const k = window.localStorage.key(i);
-      if (k && (k.startsWith('firebase:authUser:') || /owner/i.test(k))) {
+      if (k && k.startsWith('firebase:authUser:')) {
         keysToRemove.push(k);
       }
     }
@@ -457,6 +510,120 @@ export async function deleteGiftCode(id: string): Promise<boolean> {
   if (!fb) return false;
   try {
     await deleteDoc(doc(fb.db, 'giftCodes', id));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* ── Live Gift & Special Discount Offers CRUD ── */
+export function subscribeGiftOffers(
+  onUpdate: (items: GiftOfferItem[]) => void
+): () => void {
+  const fb = ensureFirebase();
+  if (!fb) return () => {};
+  try {
+    const q = query(collection(fb.db, 'giftOffers'), orderBy('createdAt', 'desc'));
+    return onSnapshot(
+      q,
+      (snap) => {
+        onUpdate(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              title: String(data.title ?? ''),
+              type:
+                data.type === 'discount_offer' ? 'discount_offer' : 'free_gift',
+              originalPrice:
+                typeof data.originalPrice === 'string' ? data.originalPrice : '',
+              offerPrice: String(data.offerPrice ?? ''),
+              description: String(data.description ?? ''),
+              active: data.active !== false,
+              createdAt:
+                data.createdAt && typeof data.createdAt.toMillis === 'function'
+                  ? data.createdAt.toMillis()
+                  : Date.now(),
+            };
+          })
+        );
+      },
+      () => {}
+    );
+  } catch {
+    return () => {};
+  }
+}
+
+export async function createGiftOffer(input: {
+  title: string;
+  type: 'free_gift' | 'discount_offer';
+  originalPrice?: string;
+  offerPrice: string;
+  description: string;
+  active: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  const fb = ensureFirebase();
+  if (!fb) return { ok: false, error: 'Firebase unavailable.' };
+  try {
+    await addDoc(collection(fb.db, 'giftOffers'), {
+      title: input.title.trim(),
+      type: input.type,
+      originalPrice: (input.originalPrice ?? '').trim(),
+      offerPrice: input.offerPrice.trim(),
+      description: input.description.trim(),
+      active: Boolean(input.active),
+      createdAt: serverTimestamp(),
+    });
+    return { ok: true };
+  } catch (err: unknown) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : 'write_failed';
+    return { ok: false, error: code };
+  }
+}
+
+export async function updateGiftOffer(
+  id: string,
+  input: {
+    title?: string;
+    type?: 'free_gift' | 'discount_offer';
+    originalPrice?: string;
+    offerPrice?: string;
+    description?: string;
+    active?: boolean;
+  }
+): Promise<{ ok: boolean; error?: string }> {
+  const fb = ensureFirebase();
+  if (!fb) return { ok: false, error: 'Firebase unavailable.' };
+  try {
+    const payload: Record<string, unknown> = {};
+    if (input.title !== undefined) payload.title = input.title.trim();
+    if (input.type !== undefined) payload.type = input.type;
+    if (input.originalPrice !== undefined)
+      payload.originalPrice = input.originalPrice.trim();
+    if (input.offerPrice !== undefined) payload.offerPrice = input.offerPrice.trim();
+    if (input.description !== undefined)
+      payload.description = input.description.trim();
+    if (input.active !== undefined) payload.active = Boolean(input.active);
+    await updateDoc(doc(fb.db, 'giftOffers', id), payload);
+    return { ok: true };
+  } catch (err: unknown) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : 'update_failed';
+    return { ok: false, error: code };
+  }
+}
+
+export async function deleteGiftOffer(id: string): Promise<boolean> {
+  const fb = ensureFirebase();
+  if (!fb) return false;
+  try {
+    await deleteDoc(doc(fb.db, 'giftOffers', id));
     return true;
   } catch {
     return false;

@@ -20,6 +20,8 @@ import {
   Loader2,
   Download,
   MessageSquarePlus,
+  Sparkles,
+  Tag,
 } from 'lucide-react';
 import {
   COUNTRIES,
@@ -31,6 +33,7 @@ import {
   signInNovexsaAccount,
   submitTutorialRequest,
   type NotificationItem,
+  type GiftOfferItem,
 } from '../lib/firebase';
 import { AutoLogo } from './AutoLogo';
 
@@ -276,9 +279,19 @@ export function NovexsaMailModal({ open, t, onAuthSuccess, onClose }: NovexsaMai
       onAuthSuccess({ email: result.email, isOwner: Boolean(result.isOwner) });
       onClose();
     } else {
-      setStatusMessage(
-        `${t.novexsaReadyNotice}${result.error ? ` (${result.error})` : ''}`
-      );
+      const code = result.error ?? 'auth/unknown';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+        setErrorMessage('Invalid email or password. Please check your credentials.');
+      } else if (code === 'auth/user-not-found') {
+        setErrorMessage('No Firebase Auth account found for this email.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setErrorMessage('Email/Password sign-in is disabled in Firebase Console.');
+      } else if (code === 'auth/too-many-requests') {
+        setErrorMessage('Too many attempts. Please wait a moment and try again.');
+      } else {
+        setErrorMessage(`Sign-in failed (${code}).`);
+      }
+      setStatusMessage('');
     }
   };
 
@@ -420,20 +433,25 @@ export function NovexsaMailModal({ open, t, onAuthSuccess, onClose }: NovexsaMai
   );
 }
 
-/* ── Gift / Promo Code Modal ── */
+/* ── Gift & Special Offers Modal (Active Offers + Compact Promo/Redeem Code Box) ── */
 interface GiftCodeModalProps {
   open: boolean;
   t: TranslationSet;
+  offers: GiftOfferItem[];
+  livePayments: boolean;
   referEnabled: boolean;
   onClose: () => void;
+  onClaimOffer: (offer: GiftOfferItem) => void;
   onRedeem: (paused: boolean) => void;
 }
 
 export function GiftCodeModal({
   open,
   t,
+  offers,
   referEnabled,
   onClose,
+  onClaimOffer,
   onRedeem,
 }: GiftCodeModalProps) {
   const [code, setCode] = useState('');
@@ -444,21 +462,26 @@ export function GiftCodeModal({
 
   if (!open) return null;
 
+  const activeOffers = offers.filter((o) => o.active);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gift-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
+        className="w-full max-w-[400px] max-h-[85dvh] bg-white border border-[#E2E8F0] rounded-[16px] flex flex-col animate-pop-in shadow-[0_24px_60px_rgba(15,23,42,0.22)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Gift className="w-4 h-4 text-[#D97706]" />
+        {/* Header */}
+        <div className="px-4 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0 bg-[#F8FAFC]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[11px] bg-gradient-to-br from-[#F59E0B] to-[#EA580C] flex items-center justify-center text-white shadow-sm">
+              <Gift className="w-[18px] h-[18px]" />
+            </div>
             <h2 id="gift-modal-title" className="text-base font-bold text-[#0F172A]">
               {t.giftModalTitle}
             </h2>
@@ -467,36 +490,131 @@ export function GiftCodeModal({
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <input
-          type="text"
-          value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder={t.giftPlaceholder}
-          className="w-full h-12 px-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] tracking-wide focus:outline-none focus:bg-white focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
-        />
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-11 rounded-[14px] btn-secondary text-sm font-semibold cursor-pointer"
-          >
-            {t.cancelBtn}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onRedeem(!referEnabled);
-            }}
-            className="h-11 rounded-[14px] btn-primary text-sm font-semibold cursor-pointer"
-          >
-            {t.redeemBtn}
-          </button>
+
+        {/* Scrollable Content: Section 1 (Active Offers) + Section 2 (Compact Redeem Box) */}
+        <div className="p-4 flex-1 overflow-y-auto flex flex-col gap-4">
+          {/* SECTION 1: Active Gifts & Special Offers */}
+          <div className="flex flex-col gap-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+              {t.giftSectionOffers}
+            </h3>
+
+            {activeOffers.length === 0 ? (
+              <div className="p-6 rounded-[14px] bg-[#F8FAFC] border border-dashed border-[#CBD5E1] flex flex-col items-center text-center gap-2">
+                <div className="w-11 h-11 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center">
+                  <Sparkles className="w-5 h-5 text-[#D97706]" />
+                </div>
+                <p className="text-sm font-semibold text-[#0F172A]">{t.giftEmptyTitle}</p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {activeOffers.map((offer) => {
+                  const isDiscount = offer.type === 'discount_offer';
+                  return (
+                    <div
+                      key={offer.id}
+                      className={`rounded-[15px] p-4 border shadow-[0_4px_16px_rgba(15,23,42,0.06)] flex flex-col gap-2.5 ${
+                        isDiscount
+                          ? 'bg-gradient-to-br from-amber-50 via-white to-orange-50 border-amber-200'
+                          : 'bg-gradient-to-br from-emerald-50 via-white to-indigo-50 border-emerald-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            isDiscount
+                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                              : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                          }`}
+                        >
+                          {isDiscount ? (
+                            <Tag className="w-3 h-3" />
+                          ) : (
+                            <Sparkles className="w-3 h-3" />
+                          )}
+                          <span>{isDiscount ? t.giftTypeDiscount : t.giftTypeFree}</span>
+                        </span>
+                      </div>
+
+                      <div>
+                        <h4 className="text-[15px] font-bold text-[#0F172A] leading-snug">
+                          {offer.title}
+                        </h4>
+                        {offer.description && (
+                          <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                            {offer.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-baseline gap-2">
+                        {offer.originalPrice && (
+                          <span className="text-xs font-semibold text-[#EF4444] line-through tabular-nums">
+                            {offer.originalPrice}
+                          </span>
+                        )}
+                        <span
+                          className={`text-lg font-bold tabular-nums ${
+                            isDiscount ? 'text-[#B45309]' : 'text-[#059669]'
+                          }`}
+                        >
+                          {offer.offerPrice}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onClaimOffer(offer);
+                        }}
+                        className={`w-full h-10 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                          isDiscount ? 'btn-amber' : 'btn-emerald'
+                        }`}
+                      >
+                        <Gift className="w-3.5 h-3.5" />
+                        <span>{isDiscount ? t.giftGrabBtn : t.giftClaimBtn}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* SECTION 2: Compact Promo / Redeem Code Box */}
+          <div className="p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#0F172A]">{t.giftHavePromoTitle}</span>
+              <span className="text-[10px] font-semibold text-[#64748B]">
+                {t.giftPromoOptionalHint}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder={t.giftPlaceholder}
+                className="flex-1 min-w-0 h-10 px-3 rounded-[11px] bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal tracking-wide focus:outline-none focus:border-[#4F46E5]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRedeem(!referEnabled);
+                }}
+                className="h-10 px-4 rounded-[11px] btn-primary text-xs font-bold shrink-0 cursor-pointer"
+              >
+                {t.redeemBtn}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
