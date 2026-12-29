@@ -4,15 +4,11 @@ import {
   Bell,
   Menu,
   Home,
-  LayoutGrid,
+  Bookmark,
   PlaySquare,
   Package,
   Film,
-  Apple,
-  Carrot,
-  Scissors,
-  Sparkles,
-  ArrowLeft,
+  Search,
   PlayCircle,
   Zap,
   Crown,
@@ -25,6 +21,13 @@ import {
   Share2,
   Eye,
   ExternalLink,
+  Copy,
+  Check,
+  Trash2,
+  Lightbulb,
+  MessageSquarePlus,
+  Download,
+  X,
 } from 'lucide-react';
 import {
   COUNTRIES,
@@ -38,10 +41,17 @@ import {
 import type { TutorialItem } from '../lib/firebase';
 import { AutoLogo } from './AutoLogo';
 
-export type MainTab = 'home' | 'categories' | 'shorts' | 'packages' | 'you';
-type CategoryId = 'fruit' | 'vegetable' | 'editing' | 'prompts';
+export type MainTab = 'home' | 'saved' | 'shorts' | 'packages' | 'you';
+type SavedSubTab = 'unlocked' | 'prompts';
 type PackageSwitch = 'watch_ads' | 'paid';
 type PaidSubTab = 'plus' | 'fast' | 'ultra';
+
+export interface SavedPromptItem {
+  id: string;
+  tutorialTitle: string;
+  prompt: string;
+  savedAt: number;
+}
 
 interface MainAppProps {
   t: TranslationSet;
@@ -51,12 +61,22 @@ interface MainAppProps {
   pinLength: number;
   credits: number;
   referEnabled: boolean;
+  livePaymentsAndAds: boolean;
   testViewerMode: boolean;
+  isInstalled: boolean;
+  categories: string[];
   tutorials: TutorialItem[];
+  watchProgress: Record<string, number>;
+  savedPrompts: SavedPromptItem[];
+  onInstallApp: () => void;
+  onSavePrompt: (tutorialTitle: string, prompt: string) => void;
+  onDeletePrompt: (id: string) => void;
+  onAdvanceProgress: (tutorialId: string) => void;
   onOpenGift: () => void;
   onOpenNotifications: () => void;
   onOpenMenu: () => void;
   onOpenEditName: () => void;
+  onOpenRequestTutorial: () => void;
   onExitTestViewerMode: () => void;
   onTriggerComingSoon: (customBody?: string) => void;
 }
@@ -69,41 +89,68 @@ export function MainApp({
   pinLength,
   credits,
   referEnabled,
+  livePaymentsAndAds,
   testViewerMode,
+  isInstalled,
+  categories,
   tutorials,
+  watchProgress,
+  savedPrompts,
+  onInstallApp,
+  onSavePrompt,
+  onDeletePrompt,
+  onAdvanceProgress,
   onOpenGift,
   onOpenNotifications,
   onOpenMenu,
   onOpenEditName,
+  onOpenRequestTutorial,
   onExitTestViewerMode,
   onTriggerComingSoon,
 }: MainAppProps) {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId | null>(null);
+  const [selectedChip, setSelectedChip] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [savedSubTab, setSavedSubTab] = useState<SavedSubTab>('unlocked');
   const [packageSwitch, setPackageSwitch] = useState<PackageSwitch>('paid');
   const [paidSubTab, setPaidSubTab] = useState<PaidSubTab>('ultra');
   const [customAmount, setCustomAmount] = useState('25');
   const [customMonths, setCustomMonths] = useState(4);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
 
   const country = COUNTRIES.find((c) => c.code === countryCode) ?? COUNTRIES[0];
   const referralCode = `NX-${(handle || 'USER').slice(0, 6).toUpperCase()}`;
-
-  const categories: { id: CategoryId; label: string; icon: typeof Apple; accent: string; bg: string }[] = [
-    { id: 'fruit', label: t.catFruit, icon: Apple, accent: 'text-rose-600', bg: 'bg-rose-50 border border-rose-100' },
-    { id: 'vegetable', label: t.catVegetable, icon: Carrot, accent: 'text-[#059669]', bg: 'bg-emerald-50 border border-emerald-100' },
-    { id: 'editing', label: t.catEditing, icon: Scissors, accent: 'text-[#4F46E5]', bg: 'bg-indigo-50 border border-indigo-100' },
-    { id: 'prompts', label: t.catPrompts, icon: Sparkles, accent: 'text-[#D97706]', bg: 'bg-amber-50 border border-amber-100' },
-  ];
 
   const parsedCustomAmount = Math.max(0, Number.parseInt(customAmount || '0', 10) || 0);
   const estimatedCredits = parsedCustomAmount * CREDITS_PER_RUPEE;
   const customUltra = calculateCustomUltraPrice(customMonths);
 
-  const handleTabChange = (tab: MainTab) => {
-    setActiveTab(tab);
-    if (tab !== 'categories') {
-      setSelectedCategory(null);
+  const filteredTutorials = tutorials.filter((item) => {
+    const matchesCat = selectedChip === 'ALL' || item.category === selectedChip;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      item.title.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q);
+    return matchesCat && matchesQuery;
+  });
+
+  const startedTutorials = tutorials.filter((item) => (watchProgress[item.id] ?? 0) > 0);
+
+  const copyTextWithFeedback = async (id: string, text: string, saveTitle?: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fallback if clipboard blocked
     }
+    if (saveTitle) {
+      onSavePrompt(saveTitle, text);
+    }
+    setCopiedId(id);
+    window.setTimeout(() => {
+      setCopiedId((prev) => (prev === id ? null : prev));
+    }, 1500);
   };
 
   const handleReferAction = () => {
@@ -114,22 +161,24 @@ export function MainApp({
     onTriggerComingSoon(t.referActiveMsg);
   };
 
+  const handlePaymentAction = () => {
+    onTriggerComingSoon(livePaymentsAndAds ? undefined : t.comingSoonBody);
+  };
+
   const renderReferCard = () => (
     <div className="bg-white border border-emerald-200 shadow-[0_4px_16px_rgba(15,23,42,0.06)] rounded-[16px] p-4 flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-[12px] bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5 text-[#059669]" />
+      <div className="flex items-start gap-3 min-w-0">
+        <div className="w-10 h-10 rounded-[12px] bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
+          <Users className="w-5 h-5 text-[#059669]" />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-[15px] font-bold text-[#0F172A]">{t.referTitle}</h3>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-[#059669] tabular-nums">
+              {t.referValueBadge}
+            </span>
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-[15px] font-bold text-[#0F172A]">{t.referTitle}</h3>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-[#059669] tabular-nums">
-                {t.referValueBadge}
-              </span>
-            </div>
-            <p className="text-xs text-[#475569] mt-1 leading-relaxed">{t.referSubtitle}</p>
-          </div>
+          <p className="text-xs text-[#475569] mt-1 leading-relaxed">{t.referSubtitle}</p>
         </div>
       </div>
 
@@ -167,51 +216,99 @@ export function MainApp({
   );
 
   const renderTutorialCard = (item: TutorialItem) => {
-    const cat = categories.find((c) => c.id === item.category) ?? categories[2];
-    const CatIcon = cat.icon;
+    const progress = Math.min(100, watchProgress[item.id] ?? 0);
+    const hasPrompt = Boolean(item.masterPrompt && item.masterPrompt.trim());
+    const isCopied = copiedId === `tut-${item.id}`;
+
     return (
-      <div key={item.id} className="surface-card p-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={`w-10 h-10 rounded-[12px] ${cat.bg} flex items-center justify-center shrink-0`}>
-            <CatIcon className={`w-5 h-5 ${cat.accent}`} />
+      <div key={item.id} className="surface-card p-4 flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[12px] bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+              <PlayCircle className="w-5 h-5 text-[#4F46E5]" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[#0F172A] leading-snug">{item.title}</h3>
+              <p className="text-xs text-[#475569] mt-0.5">{item.category}</p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="text-sm font-bold text-[#0F172A] truncate">{item.title}</h3>
-            <p className="text-xs text-[#475569] mt-0.5">{cat.label}</p>
-          </div>
+
+          {item.url ? (
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => onAdvanceProgress(item.id)}
+              className="w-9 h-9 rounded-[10px] bg-indigo-50 border border-indigo-200 flex items-center justify-center text-[#4F46E5] shrink-0"
+              aria-label={item.title}
+            >
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onAdvanceProgress(item.id)}
+              className="h-9 px-3 rounded-[10px] btn-primary text-[11px] font-bold shrink-0 cursor-pointer"
+            >
+              {t.markCompleteBtn}
+            </button>
+          )}
         </div>
-        {item.url ? (
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-9 h-9 rounded-[10px] bg-indigo-50 border border-indigo-200 flex items-center justify-center text-[#4F46E5] shrink-0"
-            aria-label={item.title}
-          >
-            <ExternalLink className="w-4 h-4" />
-          </a>
-        ) : (
-          <div className="w-9 h-9 rounded-[10px] bg-[#F1F5F9] flex items-center justify-center text-[#64748B] shrink-0">
-            <PlayCircle className="w-4 h-4" />
+
+        {/* Watch Progress bar */}
+        {progress > 0 && (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[11px] text-[#475569] tabular-nums">
+              <span>{t.watchProgressLabel}</span>
+              <span className="font-semibold text-[#4F46E5]">{progress}%</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#6366F1] transition-all"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Optional Master Prompt copy (saves into Saved > Prompt History) */}
+        {hasPrompt && (
+          <div className="p-2.5 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2">
+            <p className="text-xs text-[#475569] truncate flex-1 min-w-0">{item.masterPrompt}</p>
+            <button
+              type="button"
+              onClick={() =>
+                copyTextWithFeedback(`tut-${item.id}`, item.masterPrompt || '', item.title)
+              }
+              className="h-8 px-2.5 rounded-[9px] bg-white border border-[#CBD5E1] hover:border-[#4F46E5] text-[11px] font-bold text-[#0F172A] flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
+            >
+              {isCopied ? (
+                <>
+                  <Check className="w-3 h-3 text-[#059669]" />
+                  <span className="text-[#059669]">{t.copiedBtn}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  <span>{t.copyPromptBtn}</span>
+                </>
+              )}
+            </button>
           </div>
         )}
       </div>
     );
   };
 
-  const categoryTutorials = selectedCategory
-    ? tutorials.filter((item) => item.category === selectedCategory)
-    : [];
-
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Fixed Top Header Bar */}
+      {/* Fixed Top Header Bar (center completely clear for camera notch / punch-hole) */}
       <header className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 bg-[#F8FAFC]/95 backdrop-blur-md border-b border-[#E2E8F0] safe-top">
-        <div className="h-[60px] px-4 flex items-center justify-between gap-3">
-          {/* Left: Styled Credits pill badge */}
+        <div className="h-[60px] px-4 flex items-center justify-between">
+          {/* Top-Left: Styled Credits pill */}
           <button
             type="button"
-            onClick={() => handleTabChange('packages')}
+            onClick={() => setActiveTab('packages')}
             className="h-10 px-3.5 rounded-full bg-white border border-[#E2E8F0] shadow-[0_4px_14px_rgba(15,23,42,0.06)] hover:border-indigo-300 flex items-center gap-2 transition-colors cursor-pointer shrink-0"
           >
             <Coins className="w-4 h-4 text-[#D97706] shrink-0" />
@@ -220,7 +317,9 @@ export function MainApp({
             </span>
           </button>
 
-          {/* Right: 3 icons grouped inside ONE single premium white box with vertical dividers */}
+          {/* Center intentionally left completely empty for front camera / punch-hole clearance */}
+
+          {/* Top-Right: ONE rounded box containing Gift, Notification, and Menu with vertical dividers */}
           <div className="bg-white border border-[#E2E8F0] rounded-[14px] shadow-[0_4px_14px_rgba(15,23,42,0.06)] flex items-center divide-x divide-[#E2E8F0] overflow-hidden shrink-0">
             <button
               type="button"
@@ -254,11 +353,14 @@ export function MainApp({
       <main
         className="flex-1 px-4 animate-fade-in"
         style={{
-          paddingTop: 'calc(76px + env(safe-area-inset-top, 0px))',
-          paddingBottom: 'calc(84px + env(safe-area-inset-bottom, 0px))',
+          paddingTop: 'calc(72px + env(safe-area-inset-top, 0px))',
+          paddingBottom:
+            activeTab === 'home' && !isInstalled && !installBannerDismissed
+              ? 'calc(148px + env(safe-area-inset-bottom, 0px))'
+              : 'calc(84px + env(safe-area-inset-bottom, 0px))',
         }}
       >
-        {/* Test Viewer Mode subtle bar */}
+        {/* Test Viewer Mode banner */}
         {testViewerMode && (
           <div className="mb-3 px-3.5 py-2.5 rounded-[14px] bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-bold text-[#4F46E5] min-w-0 truncate">
@@ -275,11 +377,56 @@ export function MainApp({
           </div>
         )}
 
-        {/* TAB 1: HOME */}
+        {/* TAB 1: HOME (Search bar + YouTube-style Category Chips + Tutorials / Empty State + Quick Guide + Request Tutorial) */}
         {activeTab === 'home' && (
-          <section className={tutorials.length === 0 ? 'min-h-[65dvh] flex flex-col items-center justify-center' : 'flex flex-col gap-3'}>
-            {tutorials.length === 0 ? (
-              <div className="w-full surface-card p-6 flex flex-col items-center text-center gap-3">
+          <section className="flex flex-col gap-3.5">
+            {/* Search Bar */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#64748B] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="w-full h-11 pl-10 pr-4 rounded-[14px] bg-white border border-[#E2E8F0] shadow-[0_2px_10px_rgba(15,23,42,0.04)] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
+              />
+            </div>
+
+            {/* YouTube-style horizontally scrollable Category Chips */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedChip('ALL')}
+                className={`h-9 px-4 rounded-full text-xs font-bold shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
+                  selectedChip === 'ALL'
+                    ? 'bg-[#0F172A] text-white shadow-sm'
+                    : 'bg-white border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {t.catAll}
+              </button>
+              {categories.map((cat) => {
+                const active = selectedChip === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedChip(cat)}
+                    className={`h-9 px-4 rounded-full text-xs font-semibold shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#4F46E5] text-white shadow-sm'
+                        : 'bg-white border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tutorial Cards or Clean Empty State */}
+            {filteredTutorials.length === 0 ? (
+              <div className="surface-card p-6 flex flex-col items-center text-center gap-3">
                 <div className="w-14 h-14 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center">
                   <Film className="w-6 h-6 text-[#64748B]" />
                 </div>
@@ -289,67 +436,137 @@ export function MainApp({
                 </p>
               </div>
             ) : (
-              tutorials.map(renderTutorialCard)
+              <div className="flex flex-col gap-3">
+                {filteredTutorials.map(renderTutorialCard)}
+              </div>
             )}
+
+            {/* Compact Quick Guide Tip Card */}
+            <div className="bg-white border border-indigo-100 shadow-[0_4px_16px_rgba(15,23,42,0.05)] rounded-[16px] p-4 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-[12px] bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+                <Lightbulb className="w-4 h-4 text-[#4F46E5]" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[#0F172A]">{t.quickGuideTitle}</h3>
+                <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">{t.quickGuideBody}</p>
+              </div>
+            </div>
+
+            {/* Request a Tutorial button */}
+            <button
+              type="button"
+              onClick={onOpenRequestTutorial}
+              className="w-full h-12 rounded-[14px] btn-secondary text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <MessageSquarePlus className="w-4 h-4 text-[#4F46E5]" />
+              <span>{t.requestTutorialBtn}</span>
+            </button>
           </section>
         )}
 
-        {/* TAB 2: CATEGORIES */}
-        {activeTab === 'categories' && (
+        {/* TAB 2: SAVED (Unlocked Videos | Prompt History) */}
+        {activeTab === 'saved' && (
           <section className="flex flex-col gap-4">
-            {selectedCategory ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategory(null)}
-                  className="self-start h-10 px-3.5 rounded-[12px] btn-secondary flex items-center gap-2 text-xs font-semibold cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>{t.backBtn}</span>
-                </button>
-                {categoryTutorials.length === 0 ? (
-                  <div className="surface-card p-6 flex flex-col items-center text-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center">
-                      <Film className="w-5 h-5 text-[#64748B]" />
-                    </div>
-                    <h2 className="text-base font-bold text-[#0F172A]">
-                      {categories.find((c) => c.id === selectedCategory)?.label}
-                    </h2>
-                    <p className="text-sm text-[#475569] leading-relaxed">{t.catEmptyText}</p>
+            <h1 className="text-xl font-bold text-[#0F172A]">{t.savedTitle}</h1>
+
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[14px] bg-white border border-[#E2E8F0] shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+              <button
+                type="button"
+                onClick={() => setSavedSubTab('unlocked')}
+                className={`h-10 rounded-[10px] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  savedSubTab === 'unlocked'
+                    ? 'btn-primary shadow-sm'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {t.savedTabUnlocked}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSavedSubTab('prompts')}
+                className={`h-10 rounded-[10px] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  savedSubTab === 'prompts'
+                    ? 'btn-primary shadow-sm'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {t.savedTabPrompts}
+              </button>
+            </div>
+
+            {savedSubTab === 'unlocked' ? (
+              startedTutorials.length === 0 ? (
+                <div className="surface-card p-6 flex flex-col items-center text-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center">
+                    <PlayCircle className="w-5 h-5 text-[#64748B]" />
                   </div>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    {categoryTutorials.map(renderTutorialCard)}
-                  </div>
-                )}
-              </>
+                  <h2 className="text-base font-bold text-[#0F172A]">
+                    {t.savedUnlockedEmptyTitle}
+                  </h2>
+                  <p className="text-sm text-[#475569] leading-relaxed">
+                    {t.savedUnlockedEmptyBody}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {startedTutorials.map(renderTutorialCard)}
+                </div>
+              )
+            ) : savedPrompts.length === 0 ? (
+              <div className="surface-card p-6 flex flex-col items-center text-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center">
+                  <Copy className="w-5 h-5 text-[#64748B]" />
+                </div>
+                <h2 className="text-base font-bold text-[#0F172A]">
+                  {t.savedPromptsEmptyTitle}
+                </h2>
+                <p className="text-sm text-[#475569] leading-relaxed">
+                  {t.savedPromptsEmptyBody}
+                </p>
+              </div>
             ) : (
-              <>
-                <div>
-                  <h1 className="text-xl font-bold text-[#0F172A]">{t.categoriesTitle}</h1>
-                  <p className="text-xs text-[#475569] mt-1">{t.categoriesSubtitle}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  {categories.map((cat) => {
-                    const Icon = cat.icon;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setSelectedCategory(cat.id)}
-                        className="min-h-[112px] surface-card hover:border-indigo-300 p-4 flex flex-col items-start justify-between gap-3 text-left transition-colors cursor-pointer"
-                      >
-                        <div className={`w-10 h-10 rounded-[12px] ${cat.bg} flex items-center justify-center`}>
-                          <Icon className={`w-5 h-5 ${cat.accent}`} />
-                        </div>
-                        <span className="text-sm font-bold text-[#0F172A] leading-snug">
-                          {cat.label}
+              <div className="flex flex-col gap-3">
+                {savedPrompts.map((entry) => {
+                  const isCopied = copiedId === `saved-${entry.id}`;
+                  return (
+                    <div key={entry.id} className="surface-card p-4 flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#0F172A] truncate">
+                          {entry.tutorialTitle}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => onDeletePrompt(entry.id)}
+                          aria-label="Delete saved prompt"
+                          className="w-8 h-8 rounded-[8px] text-[#EF4444] hover:bg-rose-50 flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-xs text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] p-2.5 leading-relaxed">
+                        {entry.prompt}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => copyTextWithFeedback(`saved-${entry.id}`, entry.prompt)}
+                        className="self-end h-9 px-3.5 rounded-[10px] btn-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {isCopied ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{t.copiedBtn}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{t.copyPromptBtn}</span>
+                          </>
+                        )}
                       </button>
-                    );
-                  })}
-                </div>
-              </>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
         )}
@@ -370,7 +587,7 @@ export function MainApp({
               </p>
               <button
                 type="button"
-                onClick={() => onTriggerComingSoon()}
+                onClick={handlePaymentAction}
                 className="w-full h-11 mt-1 rounded-[14px] btn-emerald text-sm font-bold cursor-pointer"
               >
                 {t.watchAdsBtn}
@@ -384,10 +601,8 @@ export function MainApp({
           <section className="flex flex-col gap-4">
             <h1 className="text-xl font-bold text-[#0F172A]">{t.packagesTitle}</h1>
 
-            {/* Refer & Earn card inside Packages */}
             {renderReferCard()}
 
-            {/* Top 2-button segmented switcher: Watch Ads | Paid */}
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[14px] bg-white border border-[#E2E8F0] shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
               <button
                 type="button"
@@ -424,7 +639,7 @@ export function MainApp({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onTriggerComingSoon()}
+                  onClick={handlePaymentAction}
                   className="w-full h-11 rounded-[14px] btn-emerald text-sm font-bold cursor-pointer"
                 >
                   {t.watchAdsBtn}
@@ -432,7 +647,6 @@ export function MainApp({
               </div>
             ) : (
               <div className="flex flex-col gap-4">
-                {/* 3-button segmented tab bar: PLUS PRO | FAST PRO | ULTRA PRO */}
                 <div className="grid grid-cols-3 gap-1.5 p-1 rounded-[14px] bg-white border border-[#E2E8F0] shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
                   <button
                     type="button"
@@ -469,7 +683,6 @@ export function MainApp({
                   </button>
                 </div>
 
-                {/* PLUS PRO */}
                 {paidSubTab === 'plus' && (
                   <div className="flex flex-col gap-3">
                     <p className="text-xs text-[#475569]">{t.plusSubtitle}</p>
@@ -489,7 +702,7 @@ export function MainApp({
                           </div>
                           <button
                             type="button"
-                            onClick={() => onTriggerComingSoon()}
+                            onClick={handlePaymentAction}
                             className="w-full h-10 rounded-[12px] btn-primary text-xs font-bold cursor-pointer"
                           >
                             {t.buyBtn}
@@ -498,7 +711,6 @@ export function MainApp({
                       ))}
                     </div>
 
-                    {/* Custom Credit Card */}
                     <div className="bg-white border border-indigo-200 shadow-[0_4px_16px_rgba(15,23,42,0.06)] rounded-[16px] p-4 flex flex-col gap-3">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-[15px] font-bold text-[#0F172A]">
@@ -534,7 +746,7 @@ export function MainApp({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onTriggerComingSoon()}
+                        onClick={handlePaymentAction}
                         className="w-full h-11 rounded-[14px] btn-primary text-sm font-semibold cursor-pointer"
                       >
                         {t.buyBtn} ₹{formatNumber(parsedCustomAmount)}
@@ -543,7 +755,6 @@ export function MainApp({
                   </div>
                 )}
 
-                {/* FAST PRO */}
                 {paidSubTab === 'fast' && (
                   <div className="flex flex-col gap-3">
                     <p className="text-xs text-[#475569]">{t.fastSubtitle}</p>
@@ -566,7 +777,7 @@ export function MainApp({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onTriggerComingSoon()}
+                        onClick={handlePaymentAction}
                         className="w-full h-11 rounded-[14px] btn-primary text-sm font-semibold cursor-pointer"
                       >
                         {t.selectBtn}
@@ -591,7 +802,7 @@ export function MainApp({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onTriggerComingSoon()}
+                        onClick={handlePaymentAction}
                         className="w-full h-11 rounded-[14px] btn-amber text-sm font-bold cursor-pointer"
                       >
                         {t.selectBtn}
@@ -600,7 +811,6 @@ export function MainApp({
                   </div>
                 )}
 
-                {/* ULTRA PRO */}
                 {paidSubTab === 'ultra' && (
                   <div className="flex flex-col gap-3">
                     <p className="text-xs text-[#475569]">{t.ultraSubtitle}</p>
@@ -635,7 +845,7 @@ export function MainApp({
 
                         <button
                           type="button"
-                          onClick={() => onTriggerComingSoon()}
+                          onClick={handlePaymentAction}
                           className={`h-10 px-4 rounded-[12px] text-xs font-bold shrink-0 whitespace-nowrap cursor-pointer ${
                             plan.popular ? 'btn-amber' : 'btn-primary'
                           }`}
@@ -645,7 +855,6 @@ export function MainApp({
                       </div>
                     ))}
 
-                    {/* Custom Duration Calculator Card */}
                     <div className="bg-white border border-indigo-200 shadow-[0_4px_16px_rgba(15,23,42,0.06)] rounded-[16px] p-4 flex flex-col gap-3">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-[15px] font-bold text-[#0F172A]">
@@ -694,14 +903,13 @@ export function MainApp({
 
                       <button
                         type="button"
-                        onClick={() => onTriggerComingSoon()}
+                        onClick={handlePaymentAction}
                         className="w-full h-11 rounded-[14px] btn-primary text-sm font-semibold cursor-pointer tabular-nums"
                       >
                         {t.buyBtn} ₹{formatNumber(customUltra.discounted)}
                       </button>
                     </div>
 
-                    {/* Lifetime ₹1,000 Card */}
                     <div className="bg-white border border-amber-300 shadow-[0_4px_16px_rgba(245,158,11,0.12)] rounded-[16px] p-4 flex flex-col gap-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
@@ -726,7 +934,7 @@ export function MainApp({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onTriggerComingSoon()}
+                        onClick={handlePaymentAction}
                         className="w-full h-11 rounded-[14px] btn-amber text-sm font-bold cursor-pointer"
                       >
                         {t.buyLifetimeBtn}
@@ -744,7 +952,6 @@ export function MainApp({
           <section className="flex flex-col gap-4">
             <h1 className="text-xl font-bold text-[#0F172A]">{t.profileTitle}</h1>
 
-            {/* Horizontal profile card */}
             <div className="surface-card p-4 flex items-center gap-3.5">
               <AutoLogo name={name} size="md" />
               <div className="flex-1 min-w-0">
@@ -754,7 +961,6 @@ export function MainApp({
                   {t.creditsLabel} {formatNumber(credits)}
                 </p>
               </div>
-              {/* Styled Pro Badge Box (plan name top, PRO bottom) */}
               <div className="w-[74px] shrink-0 rounded-[14px] bg-amber-50 border border-amber-300 py-2.5 px-2 flex flex-col items-center justify-center text-center">
                 <span className="text-[11px] font-semibold text-[#92400E] leading-tight truncate max-w-full">
                   {t.planStarter}
@@ -765,7 +971,6 @@ export function MainApp({
               </div>
             </div>
 
-            {/* Edit Name button */}
             <button
               type="button"
               onClick={onOpenEditName}
@@ -775,10 +980,20 @@ export function MainApp({
               <span>{t.editNameBtn}</span>
             </button>
 
-            {/* Refer & Earn card inside Profile */}
+            {/* Clean "Install App" button strictly without extra text (hidden once installed) */}
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={onInstallApp}
+                className="w-full h-12 rounded-[14px] btn-secondary text-sm font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-[#4F46E5]" />
+                <span>{t.installAppBtn}</span>
+              </button>
+            )}
+
             {renderReferCard()}
 
-            {/* Locked Details (Country & Secret PIN) */}
             <div className="surface-card p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-[#0F172A]">{t.lockedInfoTitle}</h3>
@@ -804,11 +1019,50 @@ export function MainApp({
 
               <p className="text-xs text-[#475569] leading-relaxed">{t.lockedNotice}</p>
             </div>
+
+            <p className="text-[11px] text-[#64748B] text-center pt-1">{t.copyrightText}</p>
           </section>
         )}
       </main>
 
-      {/* Fixed Bottom Navigation Bar (height: 64px + safe-area-inset-bottom) */}
+      {/* Compact dismissible Install bar at bottom of Home (icon + app name + strictly "Install App") */}
+      {activeTab === 'home' && !isInstalled && !installBannerDismissed && (
+        <div
+          className="fixed left-1/2 -translate-x-1/2 w-full max-w-[480px] z-20 px-4 pointer-events-none"
+          style={{ bottom: 'calc(74px + env(safe-area-inset-bottom, 0px))' }}
+        >
+          <div className="pointer-events-auto bg-white border border-[#E2E8F0] shadow-[0_8px_28px_rgba(15,23,42,0.12)] rounded-[14px] px-3 py-2.5 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src="/icon-192.png"
+                alt={t.brandTitle}
+                className="w-8 h-8 rounded-[9px] object-cover shrink-0"
+              />
+              <span className="text-sm font-bold text-[#0F172A] truncate">{t.brandTitle}</span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onInstallApp}
+                className="h-9 px-3.5 rounded-[10px] btn-primary text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{t.installAppBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInstallBannerDismissed(true)}
+                aria-label="Dismiss"
+                className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fixed Bottom Navigation Bar (Home, Saved, Shorts Ads, Packages, You) */}
       <nav
         aria-label="Primary navigation"
         className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] shadow-[0_-4px_20px_rgba(15,23,42,0.04)] safe-bottom"
@@ -816,7 +1070,7 @@ export function MainApp({
         <div className="h-[64px] grid grid-cols-5 items-center px-1">
           <button
             type="button"
-            onClick={() => handleTabChange('home')}
+            onClick={() => setActiveTab('home')}
             className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
               activeTab === 'home' ? 'text-[#4F46E5]' : 'text-[#64748B] hover:text-[#0F172A]'
             }`}
@@ -829,20 +1083,20 @@ export function MainApp({
 
           <button
             type="button"
-            onClick={() => handleTabChange('categories')}
+            onClick={() => setActiveTab('saved')}
             className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-              activeTab === 'categories' ? 'text-[#4F46E5]' : 'text-[#64748B] hover:text-[#0F172A]'
+              activeTab === 'saved' ? 'text-[#4F46E5]' : 'text-[#64748B] hover:text-[#0F172A]'
             }`}
           >
-            <LayoutGrid className="w-5 h-5" />
+            <Bookmark className="w-5 h-5" />
             <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
-              {t.navCategories}
+              {t.navSaved}
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => handleTabChange('shorts')}
+            onClick={() => setActiveTab('shorts')}
             className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
               activeTab === 'shorts' ? 'text-[#059669]' : 'text-[#64748B] hover:text-[#0F172A]'
             }`}
@@ -855,7 +1109,7 @@ export function MainApp({
 
           <button
             type="button"
-            onClick={() => handleTabChange('packages')}
+            onClick={() => setActiveTab('packages')}
             className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
               activeTab === 'packages' ? 'text-[#D97706]' : 'text-[#64748B] hover:text-[#0F172A]'
             }`}
@@ -868,7 +1122,7 @@ export function MainApp({
 
           <button
             type="button"
-            onClick={() => handleTabChange('you')}
+            onClick={() => setActiveTab('you')}
             className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
               activeTab === 'you' ? 'text-[#4F46E5]' : 'text-[#64748B] hover:text-[#0F172A]'
             }`}

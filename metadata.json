@@ -1,6 +1,6 @@
 {
-  "name": "Novexsa Tutorials",
-  "description": "Mobile-first tutorial web app with account onboarding, multi-language support, and structured credit and subscription packages.",
+  "name": "Novexa Learn",
+  "description": "Mobile-first PWA tutorial platform for 3D animation, AI video, video editing, storytelling, AI prompts, and design.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

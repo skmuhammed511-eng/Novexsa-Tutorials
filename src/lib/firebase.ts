@@ -7,7 +7,6 @@ import {
 import {
   getFirestore,
   doc,
-  getDoc,
   setDoc,
   collection,
   addDoc,
@@ -31,17 +30,30 @@ export const FIREBASE_CONFIG = {
   recaptchaSiteKey: '',
 };
 
+export const DEFAULT_CATEGORIES = [
+  '3D Animation',
+  'AI Video',
+  'Video Editing',
+  'Storytelling',
+  'AI Prompts',
+  'Design',
+];
+
 export interface TutorialItem {
   id: string;
   title: string;
-  category: 'fruit' | 'vegetable' | 'editing' | 'prompts';
+  category: string;
   url?: string;
   description?: string;
+  masterPrompt?: string;
+  duration?: string;
   createdAt?: number;
 }
 
 export interface RemoteAppSettings {
   referAndEarnEnabled: boolean;
+  livePaymentsAndAds: boolean;
+  categories: string[];
 }
 
 let cachedApp: FirebaseApp | null = null;
@@ -71,7 +83,7 @@ export async function signInNovexsaAccount(
 ): Promise<{ ok: boolean; email?: string; error?: string }> {
   const fb = ensureFirebase();
   if (!fb) {
-    return { ok: false, error: 'Firebase could not be initialized.' };
+    return { ok: false, error: 'Firebase unavailable.' };
   }
   try {
     const cred = await signInWithEmailAndPassword(fb.auth, email.trim(), password);
@@ -97,13 +109,20 @@ export function subscribeAppSettings(
       (snap) => {
         if (snap.exists()) {
           const data = snap.data();
+          const remoteCats = Array.isArray(data?.categories)
+            ? data.categories
+                .map((c: unknown) => String(c ?? '').trim())
+                .filter(Boolean)
+            : DEFAULT_CATEGORIES;
           onUpdate({
             referAndEarnEnabled: Boolean(data?.referAndEarnEnabled),
+            livePaymentsAndAds: Boolean(data?.livePaymentsAndAds),
+            categories: remoteCats.length > 0 ? remoteCats : DEFAULT_CATEGORIES,
           });
         }
       },
       () => {
-        // Silently ignore permission errors in preview before rules are deployed
+        // Silently ignore permission errors before rules are deployed
       }
     );
   } catch {
@@ -111,29 +130,16 @@ export function subscribeAppSettings(
   }
 }
 
-export async function fetchAppSettings(): Promise<RemoteAppSettings | null> {
-  const fb = ensureFirebase();
-  if (!fb) return null;
-  try {
-    const snap = await getDoc(doc(fb.db, 'appConfig', 'settings'));
-    if (snap.exists()) {
-      const data = snap.data();
-      return { referAndEarnEnabled: Boolean(data?.referAndEarnEnabled) };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export async function saveReferAndEarnSetting(enabled: boolean): Promise<boolean> {
+export async function saveAppSettings(
+  partial: Partial<RemoteAppSettings>
+): Promise<boolean> {
   const fb = ensureFirebase();
   if (!fb) return false;
   try {
     await setDoc(
       doc(fb.db, 'appConfig', 'settings'),
       {
-        referAndEarnEnabled: enabled,
+        ...partial,
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -156,19 +162,14 @@ export function subscribeTutorials(
       (snap) => {
         const list: TutorialItem[] = snap.docs.map((d) => {
           const data = d.data();
-          const category =
-            data.category === 'fruit' ||
-            data.category === 'vegetable' ||
-            data.category === 'editing' ||
-            data.category === 'prompts'
-              ? data.category
-              : 'editing';
           return {
             id: d.id,
             title: String(data.title ?? ''),
-            category,
+            category: String(data.category ?? 'Video Editing'),
             url: typeof data.url === 'string' ? data.url : '',
             description: typeof data.description === 'string' ? data.description : '',
+            masterPrompt: typeof data.masterPrompt === 'string' ? data.masterPrompt : '',
+            duration: typeof data.duration === 'string' ? data.duration : '',
             createdAt:
               data.createdAt && typeof data.createdAt.toMillis === 'function'
                 ? data.createdAt.toMillis()
@@ -178,7 +179,7 @@ export function subscribeTutorials(
         onUpdate(list);
       },
       () => {
-        // Silently ignore permission errors if rules are not configured yet
+        // Silently ignore permission errors
       }
     );
   } catch {
@@ -188,18 +189,44 @@ export function subscribeTutorials(
 
 export async function publishTutorialToFirestore(input: {
   title: string;
-  category: TutorialItem['category'];
+  category: string;
   url: string;
-  description: string;
+  masterPrompt?: string;
+  description?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const fb = ensureFirebase();
   if (!fb) return { ok: false, error: 'Firebase unavailable.' };
   try {
     await addDoc(collection(fb.db, 'tutorials'), {
       title: input.title.trim(),
-      category: input.category,
+      category: input.category.trim(),
       url: input.url.trim(),
-      description: input.description.trim(),
+      masterPrompt: (input.masterPrompt ?? '').trim(),
+      description: (input.description ?? '').trim(),
+      createdAt: serverTimestamp(),
+    });
+    return { ok: true };
+  } catch (err: unknown) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : 'write_failed';
+    return { ok: false, error: code };
+  }
+}
+
+export async function submitTutorialRequest(input: {
+  topic: string;
+  category: string;
+  userHandle: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const fb = ensureFirebase();
+  if (!fb) return { ok: false, error: 'Firebase unavailable.' };
+  try {
+    await addDoc(collection(fb.db, 'tutorialRequests'), {
+      topic: input.topic.trim(),
+      category: input.category.trim(),
+      userHandle: input.userHandle.trim(),
       createdAt: serverTimestamp(),
     });
     return { ok: true };

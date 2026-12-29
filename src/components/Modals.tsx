@@ -20,6 +20,13 @@ import {
   Send,
   CheckCircle2,
   Loader2,
+  Download,
+  Plus,
+  Trash2,
+  Pencil,
+  Check,
+  MessageSquarePlus,
+  CreditCard,
 } from 'lucide-react';
 import {
   COUNTRIES,
@@ -29,9 +36,9 @@ import {
 } from '../data/i18n';
 import {
   signInNovexsaAccount,
-  saveReferAndEarnSetting,
+  saveAppSettings,
   publishTutorialToFirestore,
-  type TutorialItem,
+  submitTutorialRequest,
 } from '../lib/firebase';
 import { AutoLogo } from './AutoLogo';
 
@@ -134,7 +141,6 @@ export function PinModal({
         className="w-full max-w-[380px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top language selector */}
         <div className="grid grid-cols-3 gap-1.5 p-1 rounded-[12px] bg-[#F1F5F9] border border-[#E2E8F0]">
           {LANGUAGE_OPTIONS.map((opt) => {
             const active = language === opt.code;
@@ -172,13 +178,11 @@ export function PinModal({
           </button>
         </div>
 
-        {/* Warning text */}
         <div className="flex items-start gap-2.5 p-3 rounded-[14px] bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
           <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
           <span>{t.pinModalWarning}</span>
         </div>
 
-        {/* PIN Input */}
         <div className="flex flex-col gap-1.5">
           <div className="relative">
             <input
@@ -228,7 +232,7 @@ export function PinModal({
   );
 }
 
-/* ── Novexsa Mail Sign In Modal (Firebase Auth connected, zero hardcoded passwords) ── */
+/* ── Novexsa Mail Sign In Modal ── */
 interface NovexsaMailModalProps {
   open: boolean;
   t: TranslationSet;
@@ -505,6 +509,142 @@ export function GiftCodeModal({
   );
 }
 
+/* ── Request a Tutorial Modal ── */
+interface RequestTutorialModalProps {
+  open: boolean;
+  t: TranslationSet;
+  categories: string[];
+  userHandle: string;
+  onClose: () => void;
+}
+
+export function RequestTutorialModal({
+  open,
+  t,
+  categories,
+  userHandle,
+  onClose,
+}: RequestTutorialModalProps) {
+  const [topic, setTopic] = useState('');
+  const [category, setCategory] = useState(categories[0] ?? 'Video Editing');
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setTopic('');
+      setCategory(categories[0] ?? 'Video Editing');
+      setDone(false);
+    }
+  }, [open, categories]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!topic.trim()) return;
+    setSubmitting(true);
+    await submitTutorialRequest({
+      topic,
+      category,
+      userHandle,
+    });
+    setSubmitting(false);
+    setDone(true);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px] animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="request-tut-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[380px] bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MessageSquarePlus className="w-4 h-4 text-[#4F46E5]" />
+            <h2 id="request-tut-title" className="text-base font-bold text-[#0F172A]">
+              {t.requestModalTitle}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.closeBtn}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {done ? (
+          <div className="py-4 flex flex-col items-center text-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+              <CheckCircle2 className="w-6 h-6 text-[#059669]" />
+            </div>
+            <p className="text-sm font-semibold text-[#0F172A]">{t.requestSuccessMsg}</p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full h-11 rounded-[14px] btn-primary text-sm font-semibold cursor-pointer"
+            >
+              {t.okBtn}
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+            <div className="relative">
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full h-11 pl-3.5 pr-9 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] appearance-none focus:outline-none focus:border-[#4F46E5]"
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+            </div>
+
+            <textarea
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              rows={3}
+              placeholder={t.requestTopicPlaceholder}
+              className="w-full p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] resize-none focus:outline-none focus:bg-white focus:border-[#4F46E5]"
+            />
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-11 rounded-[14px] btn-secondary text-sm font-semibold cursor-pointer"
+              >
+                {t.cancelBtn}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || !topic.trim()}
+                className="h-11 rounded-[14px] btn-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{t.requestSubmitBtn}</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ── Notifications Slide-Out Drawer ── */
 interface NotificationsDrawerProps {
   open: boolean;
@@ -559,6 +699,8 @@ interface MenuDrawerProps {
   countryCode: string;
   language: LanguageCode;
   testViewerMode: boolean;
+  isInstalled: boolean;
+  onInstallApp: () => void;
   onLanguageChange: (lang: LanguageCode) => void;
   onOpenSettings: () => void;
   onOpenOwnerStudio: () => void;
@@ -574,6 +716,8 @@ export function MenuDrawer({
   countryCode,
   language,
   testViewerMode,
+  isInstalled,
+  onInstallApp,
   onLanguageChange,
   onOpenSettings,
   onOpenOwnerStudio,
@@ -594,14 +738,21 @@ export function MenuDrawer({
         className="w-full max-w-[320px] h-full bg-white border-l border-[#E2E8F0] p-4 flex flex-col justify-between gap-4 safe-top safe-bottom animate-drawer-in shadow-2xl overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3.5">
           <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-            <h2 className="text-base font-bold text-[#0F172A]">{t.menuTitle}</h2>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src="/icon-192.png"
+                alt={t.brandTitle}
+                className="w-7 h-7 rounded-[8px] object-cover shrink-0"
+              />
+              <h2 className="text-base font-bold text-[#0F172A] truncate">{t.brandTitle}</h2>
+            </div>
             <button
               type="button"
               onClick={onClose}
               aria-label={t.closeBtn}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -615,7 +766,7 @@ export function MenuDrawer({
             </div>
           </div>
 
-          {/* Country dropdown (locked after onboarding) */}
+          {/* Country dropdown (locked) */}
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="drawer-country" className="text-xs font-semibold text-[#334155]">
@@ -684,7 +835,19 @@ export function MenuDrawer({
             <span>{t.settingsBtn}</span>
           </button>
 
-          {/* Owner Studio Button (hidden while testing viewer mode, replaced by exit button) */}
+          {/* Clean "Install App" button below Language/Settings (strictly hidden once installed) */}
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              className="w-full h-12 px-3.5 rounded-[14px] btn-primary flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{t.installAppBtn}</span>
+            </button>
+          )}
+
+          {/* Owner Studio Button */}
           {testViewerMode ? (
             <button
               type="button"
@@ -692,7 +855,7 @@ export function MenuDrawer({
                 onClose();
                 onExitTestViewerMode();
               }}
-              className="w-full h-12 px-3.5 rounded-[14px] btn-primary flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer"
+              className="w-full h-12 px-3.5 rounded-[14px] btn-secondary flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer"
             >
               <Eye className="w-4 h-4 shrink-0" />
               <span>{t.ownerExitViewerMode}</span>
@@ -712,13 +875,16 @@ export function MenuDrawer({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full h-11 rounded-[14px] btn-secondary text-sm font-semibold cursor-pointer"
-        >
-          {t.closeBtn}
-        </button>
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full h-11 rounded-[14px] btn-secondary text-sm font-semibold cursor-pointer"
+          >
+            {t.closeBtn}
+          </button>
+          <p className="text-[11px] text-[#64748B] text-center">{t.copyrightText}</p>
+        </div>
       </div>
     </div>
   );
@@ -810,7 +976,7 @@ export function EditNameModal({ open, t, currentName, onSave, onClose }: EditNam
   );
 }
 
-/* ── Settings Modal (STRICT: One Device = One Account, NO Logout / Switch / Reset) ── */
+/* ── Settings Modal (One Device = One Account, NO Logout/Switch/Reset) ── */
 interface SettingsModalProps {
   open: boolean;
   t: TranslationSet;
@@ -869,7 +1035,6 @@ export function SettingsModal({
           </span>
         </button>
 
-        {/* One Device = One Account Lock Notice */}
         <div className="p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex items-start gap-3">
           <div className="w-9 h-9 rounded-[10px] bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
             <Smartphone className="w-4 h-4 text-[#4F46E5]" />
@@ -892,13 +1057,17 @@ export function SettingsModal({
   );
 }
 
-/* ── Owner Studio Modal (No Credits Needed + Test Viewer Mode + Refer Toggle + Publish Tutorial) ── */
+/* ── Owner Studio Modal (Dynamic Categories + Master Prompt Publish + Toggles) ── */
 interface OwnerStudioModalProps {
   open: boolean;
   t: TranslationSet;
   referEnabled: boolean;
+  livePaymentsAndAds: boolean;
   testViewerMode: boolean;
+  categories: string[];
+  onUpdateCategories: (next: string[]) => void;
   onToggleRefer: (next: boolean) => void;
+  onToggleLive: (next: boolean) => void;
   onToggleTestViewerMode: (next: boolean) => void;
   onClose: () => void;
 }
@@ -907,32 +1076,75 @@ export function OwnerStudioModal({
   open,
   t,
   referEnabled,
+  livePaymentsAndAds,
   testViewerMode,
+  categories,
+  onUpdateCategories,
   onToggleRefer,
+  onToggleLive,
   onToggleTestViewerMode,
   onClose,
 }: OwnerStudioModalProps) {
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<TutorialItem['category']>('editing');
+  const [category, setCategory] = useState(categories[0] ?? 'Video Editing');
   const [url, setUrl] = useState('');
+  const [masterPrompt, setMasterPrompt] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [publishMsg, setPublishMsg] = useState('');
-  const [togglingRefer, setTogglingRefer] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingValue, setEditingValue] = useState('');
 
   useEffect(() => {
     if (open) {
       setPublishMsg('');
+      setEditingIndex(null);
+      if (categories.length > 0 && !categories.includes(category)) {
+        setCategory(categories[0]);
+      }
     }
-  }, [open]);
+  }, [open, categories, category]);
 
   if (!open) return null;
 
   const handleReferToggle = async () => {
     const next = !referEnabled;
-    setTogglingRefer(true);
     onToggleRefer(next);
-    await saveReferAndEarnSetting(next);
-    setTogglingRefer(false);
+    await saveAppSettings({ referAndEarnEnabled: next });
+  };
+
+  const handleLiveToggle = async () => {
+    const next = !livePaymentsAndAds;
+    onToggleLive(next);
+    await saveAppSettings({ livePaymentsAndAds: next });
+  };
+
+  const handleAddCategory = async () => {
+    const trimmed = newCatName.trim();
+    if (!trimmed || categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) return;
+    const next = [...categories, trimmed];
+    onUpdateCategories(next);
+    setNewCatName('');
+    await saveAppSettings({ categories: next });
+  };
+
+  const handleSaveEditCategory = async (idx: number) => {
+    const trimmed = editingValue.trim();
+    if (!trimmed) {
+      setEditingIndex(null);
+      return;
+    }
+    const next = categories.map((c, i) => (i === idx ? trimmed : c));
+    onUpdateCategories(next);
+    setEditingIndex(null);
+    await saveAppSettings({ categories: next });
+  };
+
+  const handleDeleteCategory = async (idx: number) => {
+    if (categories.length <= 1) return;
+    const next = categories.filter((_, i) => i !== idx);
+    onUpdateCategories(next);
+    await saveAppSettings({ categories: next });
   };
 
   const handlePublish = async (e: React.FormEvent) => {
@@ -944,12 +1156,14 @@ export function OwnerStudioModal({
       title,
       category,
       url,
+      masterPrompt,
       description: '',
     });
     setPublishing(false);
     if (res.ok) {
       setTitle('');
       setUrl('');
+      setMasterPrompt('');
       setPublishMsg(t.ownerPublishedSuccess);
     } else {
       setPublishMsg(`${t.ownerPublishedLocalNotice} (${res.error})`);
@@ -965,7 +1179,7 @@ export function OwnerStudioModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[420px] max-h-[88dvh] overflow-y-auto bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_24px_60px_rgba(15,23,42,0.22)]"
+        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto bg-white border border-[#E2E8F0] rounded-[16px] p-4 flex flex-col gap-3.5 animate-pop-in shadow-[0_24px_60px_rgba(15,23,42,0.22)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
@@ -1001,7 +1215,7 @@ export function OwnerStudioModal({
             onToggleTestViewerMode(!testViewerMode);
             if (!testViewerMode) onClose();
           }}
-          className="w-full p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+          className="w-full p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
         >
           <div className="min-w-0">
             <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
@@ -1019,12 +1233,11 @@ export function OwnerStudioModal({
           </span>
         </button>
 
-        {/* Refer & Earn Global Toggle (default OFF) */}
+        {/* Refer & Earn Global Toggle */}
         <button
           type="button"
           onClick={handleReferToggle}
-          disabled={togglingRefer}
-          className="w-full p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer disabled:opacity-60"
+          className="w-full p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
         >
           <div className="min-w-0">
             <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
@@ -1044,6 +1257,107 @@ export function OwnerStudioModal({
           </span>
         </button>
 
+        {/* Live Payments & Ads Toggle */}
+        <button
+          type="button"
+          onClick={handleLiveToggle}
+          className="w-full p-3 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#CBD5E1] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
+              <CreditCard className="w-4 h-4 text-[#D97706]" />
+              {t.ownerLiveToggleLabel}
+            </span>
+            <p className="text-xs text-[#475569] mt-0.5 leading-snug">{t.ownerLiveToggleDesc}</p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+              livePaymentsAndAds
+                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                : 'bg-amber-100 text-amber-800 border border-amber-200'
+            }`}
+          >
+            {livePaymentsAndAds ? t.ownerReferOn : t.ownerReferOff}
+          </span>
+        </button>
+
+        {/* Dynamic Categories Manager */}
+        <div className="p-3.5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-2.5">
+          <h3 className="text-sm font-bold text-[#0F172A]">{t.ownerCatsTitle}</h3>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+              placeholder={t.ownerAddCatPlaceholder}
+              className="flex-1 min-w-0 h-10 px-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5]"
+            />
+            <button
+              type="button"
+              onClick={handleAddCategory}
+              disabled={!newCatName.trim()}
+              className="h-10 px-3.5 rounded-[12px] btn-primary text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t.ownerAddCatBtn}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-1.5 max-h-[160px] overflow-y-auto">
+            {categories.map((cat, idx) => (
+              <div
+                key={`${cat}-${idx}`}
+                className="flex items-center gap-2 px-2.5 py-2 rounded-[10px] bg-white border border-[#E2E8F0]"
+              >
+                {editingIndex === idx ? (
+                  <>
+                    <input
+                      type="text"
+                      value={editingValue}
+                      onChange={(e) => setEditingValue(e.target.value)}
+                      className="flex-1 min-w-0 h-8 px-2 rounded-[8px] bg-[#F8FAFC] border border-[#4F46E5] text-xs text-[#0F172A] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSaveEditCategory(idx)}
+                      aria-label="Save category"
+                      className="w-8 h-8 rounded-[8px] bg-emerald-50 text-[#059669] flex items-center justify-center cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex-1 min-w-0 text-xs font-semibold text-[#0F172A] truncate">
+                      {cat}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingIndex(idx);
+                        setEditingValue(cat);
+                      }}
+                      aria-label={`Edit ${cat}`}
+                      className="w-7 h-7 rounded-[8px] text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] flex items-center justify-center cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCategory(idx)}
+                      disabled={categories.length <= 1}
+                      aria-label={`Delete ${cat}`}
+                      className="w-7 h-7 rounded-[8px] text-[#EF4444] hover:bg-rose-50 flex items-center justify-center cursor-pointer disabled:opacity-35"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* Publish Tutorial to Firestore */}
         <form
           onSubmit={handlePublish}
@@ -1062,13 +1376,14 @@ export function OwnerStudioModal({
           <div className="relative">
             <select
               value={category}
-              onChange={(e) => setCategory(e.target.value as TutorialItem['category'])}
+              onChange={(e) => setCategory(e.target.value)}
               className="w-full h-11 pl-3 pr-9 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] appearance-none focus:outline-none focus:border-[#4F46E5]"
             >
-              <option value="fruit">{t.catFruit}</option>
-              <option value="vegetable">{t.catVegetable}</option>
-              <option value="editing">{t.catEditing}</option>
-              <option value="prompts">{t.catPrompts}</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
             </select>
             <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
           </div>
@@ -1079,6 +1394,14 @@ export function OwnerStudioModal({
             onChange={(e) => setUrl(e.target.value)}
             placeholder={t.ownerTutUrlPlaceholder}
             className="w-full h-11 px-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#4F46E5]"
+          />
+
+          <textarea
+            value={masterPrompt}
+            onChange={(e) => setMasterPrompt(e.target.value)}
+            rows={2}
+            placeholder={t.ownerTutPromptPlaceholder}
+            className="w-full p-3 rounded-[12px] bg-white border border-[#CBD5E1] text-sm text-[#0F172A] placeholder:text-[#94A3B8] resize-none focus:outline-none focus:border-[#4F46E5]"
           />
 
           {publishMsg && (

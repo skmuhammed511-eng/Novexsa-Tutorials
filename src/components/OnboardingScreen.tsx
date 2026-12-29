@@ -216,15 +216,17 @@ export function OnboardingScreen({
         </form>
       </div>
 
-      {/* Bottom Novexsa Mail sign in bar */}
-      <button
-        type="button"
-        onClick={onOpenNovexsaModal}
-        className="w-full h-12 mt-4 rounded-[14px] bg-white border border-[#E2E8F0] shadow-[0_4px_14px_rgba(15,23,42,0.05)] hover:bg-[#F8FAFC] hover:border-[#CBD5E1] px-4 flex items-center justify-center gap-2.5 text-sm font-semibold text-[#0F172A] transition-colors cursor-pointer shrink-0"
-      >
-        <Mail className="w-4 h-4 text-[#4F46E5] shrink-0" />
-        <span className="whitespace-nowrap">{t.signInNovexsaBar}</span>
-      </button>
+      <div className="flex flex-col gap-2.5 mt-4 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenNovexsaModal}
+          className="w-full h-12 rounded-[14px] bg-white border border-[#E2E8F0] shadow-[0_4px_14px_rgba(15,23,42,0.05)] hover:bg-[#F8FAFC] hover:border-[#CBD5E1] px-4 flex items-center justify-center gap-2.5 text-sm font-semibold text-[#0F172A] transition-colors cursor-pointer"
+        >
+          <Mail className="w-4 h-4 text-[#4F46E5] shrink-0" />
+          <span className="whitespace-nowrap">{t.signInNovexsaBar}</span>
+        </button>
+        <p className="text-[11px] text-[#64748B] text-center">{t.copyrightText}</p>
+      </div>
     </div>
   );
 }
